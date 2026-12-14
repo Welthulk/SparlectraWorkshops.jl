@@ -20,10 +20,10 @@
 #          outputs are committed; the test suite runs every notebook cell
 #          by cell, so a stale notebook that no longer runs fails there.
 
-# Self-contained environment setup: activate the docs project regardless of
-# how this script is started.
+# Self-contained environment setup: activate the generator environment
+# (docs/generator) regardless of how this script is started.
 using Pkg
-Pkg.activate(@__DIR__)
+Pkg.activate(joinpath(@__DIR__, "generator"))
 # Literate and JSON3 only (the generator does not run the workshops); the
 # manifest is not tracked
 Pkg.instantiate()

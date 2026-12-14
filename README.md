@@ -20,8 +20,9 @@ own:
 - `test/`: the test suite, the workshops gate: every workshop runs top to
   bottom with its assertions, every notebook cell by cell, plus the DTF
   validation examples, the installer and the suite runners.
-- `docs/`: the overview pages of the examples and the workshops and the
-  generator of the notebooks.
+- `docs/`: the documentation (overview pages of the workshops and the
+  examples, the workshop pages), its build `docs/make.jl` and the generator
+  of the notebooks.
 
 Dependencies: Sparlectra and SparlectraAdapters (the import and export
 formats). SparlectraApp is optional: five examples use it (see
@@ -120,9 +121,13 @@ Profiles: `workshops`, `dtf`, `install`, `all` (default).
 
 ## Documentation
 
-The collected documentation of Sparlectra, its adapters and its
-application: <https://welthulk.github.io/Sparlectra.jl/>. The pages of this
-package are in [docs/src/](docs/src/) and [workshops/pages/](workshops/pages/).
+The documentation of this package, with every workshop as a page:
+<https://welthulk.github.io/SparlectraWorkshops.jl/>. Its sources are
+[docs/src/](docs/src/) and [workshops/pages/](workshops/pages/);
+`julia docs/make.jl` builds it (the header of the script names the
+environment variable for a Sparlectra checkout). The documentation of
+Sparlectra, its adapters and its application:
+<https://welthulk.github.io/Sparlectra.jl/>.
 
 ## Development and maintenance
 

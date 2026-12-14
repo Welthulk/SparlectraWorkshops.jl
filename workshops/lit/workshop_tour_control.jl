@@ -11,9 +11,9 @@
 # # The Sparlectra workshop tour, part 3: coordinated control
 #
 # > **Level: Advanced and up.** You should have the
-# > [basic tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour/)
+# > [basic tour](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_tour/)
 # > behind you (building nets, reading results, chapter 4's tap control);
-# > the [advanced tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour_advanced/)
+# > the [advanced tour](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_tour_advanced/)
 # > is helpful but not required.
 #
 # Every real substation has them: two or three transformers in parallel

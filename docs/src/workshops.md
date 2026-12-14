@@ -36,20 +36,20 @@ use once.
 
 | Notebook | Page | Content |
 |---|---|---|
-| [workshop_tour.ipynb](../../workshops/notebooks/workshop_tour.ipynb) | [page](../../workshops/pages/workshop_tour.md) | **Tour, basic**: first network, model editing, Q-limits, slack types, OLTC and Q(U) control |
-| [workshop_tour_advanced.ipynb](../../workshops/notebooks/workshop_tour_advanced.ipynb) | [page](../../workshops/pages/workshop_tour_advanced.md) | **Tour, advanced**: remote voltage control, HVDC link, state estimation, FACTS incl. UPFC, N-1, threaded sweeps |
-| [workshop_tour_control.ipynb](../../workshops/notebooks/workshop_tour_control.ipynb) | [page](../../workshops/pages/workshop_tour_control.md) | **Transformer control**: parallel units, master/slave groups, CGMES RegulatingControl |
-| [workshop_tour_cgmes.ipynb](../../workshops/notebooks/workshop_tour_cgmes.ipynb) | [page](../../workshops/pages/workshop_tour_cgmes.md) | **Foreign formats**: CGMES (anatomy of a delivery, bus-branch and node-breaker import, SV validation, export round trip), PowSyBl IIDM compared with OpenLoadFlow, a DTF deck with its outage records |
-| [workshop_slack_short_circuit.ipynb](../../workshops/notebooks/workshop_slack_short_circuit.ipynb) | [page](../../workshops/pages/workshop_slack_short_circuit.md) | **Slack types and short circuit**: ideal, external grid, distributed slack, IEC 60909-0 currents |
-| [workshop_distributed_slack.ipynb](../../workshops/notebooks/workshop_distributed_slack.ipynb) | [page](../../workshops/pages/workshop_distributed_slack.md) | **Distributed slack**: participation weights, normalization, fallback |
-| [workshop_transformers.ipynb](../../workshops/notebooks/workshop_transformers.ipynb) | [page](../../workshops/pages/workshop_transformers.md) | **Transformer taps**: OLTC, PST, X(α) characteristic, 3WT star equivalent |
-| [workshop_series_compensation.ipynb](../../workshops/notebooks/workshop_series_compensation.ipynb) | [page](../../workshops/pages/workshop_series_compensation.md) | **FACTS flow control**: TCSC to UPFC |
-| [workshop_scenarios.ipynb](../../workshops/notebooks/workshop_scenarios.ipynb) | [page](../../workshops/pages/workshop_scenarios.md) | **Scenarios and N-1 screening** |
-| [workshop_qsts.ipynb](../../workshops/notebooks/workshop_qsts.ipynb) | [page](../../workshops/pages/workshop_qsts.md) | **QSTS**: a day on sp_case14, snapshot run and sequential run with tap and bank controllers |
-| [workshop_state_estimation.ipynb](../../workshops/notebooks/workshop_state_estimation.ipynb) | [page](../../workshops/pages/workshop_state_estimation.md) | **State estimation**: measurement sets, observability, WLS, bad data |
-| [workshop_se_diagnostics.ipynb](../../workshops/notebooks/workshop_se_diagnostics.ipynb) | [page](../../workshops/pages/workshop_se_diagnostics.md) | **SE bad data and parameter estimation**: normalized residuals, sequential elimination, robust estimation, shunt estimation |
-| [workshop_se_taps.ipynb](../../workshops/notebooks/workshop_se_taps.ipynb) | [page](../../workshops/pages/workshop_se_taps.md) | **SE taps, phasors and topology**: J and its degrees of freedom, tap estimation, PMU phasors, topology errors, islands |
-| [workshop_apslf.ipynb](../../workshops/notebooks/workshop_apslf.ipynb) | [page](../../workshops/pages/workshop_apslf.md) | **APSLF**: analytic power-series solver on a Sparlectra model, convergence radius as a loadability margin, hybrid start |
+| [workshop_tour.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour.ipynb) | [page](generated/workshop_tour.md) | **Tour, basic**: first network, model editing, Q-limits, slack types, OLTC and Q(U) control |
+| [workshop_tour_advanced.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour_advanced.ipynb) | [page](generated/workshop_tour_advanced.md) | **Tour, advanced**: remote voltage control, HVDC link, state estimation, FACTS incl. UPFC, N-1, threaded sweeps |
+| [workshop_tour_control.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour_control.ipynb) | [page](generated/workshop_tour_control.md) | **Transformer control**: parallel units, master/slave groups, CGMES RegulatingControl |
+| [workshop_tour_cgmes.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour_cgmes.ipynb) | [page](generated/workshop_tour_cgmes.md) | **Foreign formats**: CGMES (anatomy of a delivery, bus-branch and node-breaker import, SV validation, export round trip), PowSyBl IIDM compared with OpenLoadFlow |
+| [workshop_slack_short_circuit.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_slack_short_circuit.ipynb) | [page](generated/workshop_slack_short_circuit.md) | **Slack types and short circuit**: ideal, external grid, distributed slack, IEC 60909-0 currents |
+| [workshop_distributed_slack.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_distributed_slack.ipynb) | [page](generated/workshop_distributed_slack.md) | **Distributed slack**: participation weights, normalization, fallback |
+| [workshop_transformers.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_transformers.ipynb) | [page](generated/workshop_transformers.md) | **Transformer taps**: OLTC, PST, X(α) characteristic, 3WT star equivalent |
+| [workshop_series_compensation.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_series_compensation.ipynb) | [page](generated/workshop_series_compensation.md) | **FACTS flow control**: TCSC to UPFC |
+| [workshop_scenarios.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_scenarios.ipynb) | [page](generated/workshop_scenarios.md) | **Scenarios and N-1 screening** |
+| [workshop_qsts.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_qsts.ipynb) | [page](generated/workshop_qsts.md) | **QSTS**: a day on sp_case14, snapshot run and sequential run with tap and bank controllers |
+| [workshop_state_estimation.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_state_estimation.ipynb) | [page](generated/workshop_state_estimation.md) | **State estimation**: measurement sets, observability, WLS, bad data |
+| [workshop_se_diagnostics.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_se_diagnostics.ipynb) | [page](generated/workshop_se_diagnostics.md) | **SE bad data and parameter estimation**: normalized residuals, sequential elimination, robust estimation, shunt estimation |
+| [workshop_se_taps.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_se_taps.ipynb) | [page](generated/workshop_se_taps.md) | **SE taps, phasors and topology**: J and its degrees of freedom, tap estimation, PMU phasors, topology errors, islands |
+| [workshop_apslf.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_apslf.ipynb) | [page](generated/workshop_apslf.md) | **APSLF**: analytic power-series solver on a Sparlectra model, convergence radius as a loadability margin, hybrid start |
 
 ## Editing a workshop
 
@@ -59,6 +59,11 @@ Edit the Literate.jl source in `workshops/lit/` and regenerate both with
 ```sh
 julia --project=docs docs/generate_notebooks.jl
 ```
+
+`julia docs/make.jl` builds this documentation with the pages; they run
+their code during the build. Until Sparlectra 2.0.0 and SparlectraAdapters
+are registered, `SPARLECTRA_PATH` names the Sparlectra checkout to take them
+from (see the header of `docs/make.jl`).
 
 `tools/workshop_uses_comments.jl` keeps the `## uses:` line and the guard of
 every code cell that takes a name from another cell; the test suite checks

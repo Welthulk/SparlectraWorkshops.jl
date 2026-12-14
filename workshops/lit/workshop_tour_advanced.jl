@@ -10,7 +10,7 @@
 # # The Sparlectra workshop tour, advanced
 #
 # This is the second half of the Sparlectra workshop: it picks up where the
-# [basic tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour/)
+# [basic tour](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_tour/)
 # (Newcomer to Advanced: first network, model work, slack types and short
 # circuit, tap control, Q(U)) leaves off. You should be comfortable
 # building a net and reading a power-flow result; everything else is
