@@ -38,6 +38,17 @@
 #          compat entries and copies the manifest back; Project.toml stays
 #          unchanged. Pkg.test and Pkg.instantiate resolve again and refuse
 #          such a manifest, `julia --project=. test/runtests.jl` runs on it.
+#          --target <folder>: writes a separate environment into that folder
+#          instead and leaves this checkout untouched: the dependencies of
+#          this package and its test dependencies as direct dependencies,
+#          SparlectraWorkshops itself from this checkout, Sparlectra and
+#          SparlectraAdapters from SPARLECTRA_PATH and SparlectraApp from
+#          SPARLECTRA_APP_PATH (required in this mode), all four as
+#          [sources] by path. The workshops gate of Sparlectra
+#          (sh tools/run_gates.sh workshops) builds such an environment in a
+#          temporary folder and runs test/runtests.jl of this checkout in it:
+#            julia tools/dev_env.jl --target <folder>
+#            julia --project=<folder> test/runtests.jl
 
 using Pkg
 using TOML
@@ -91,16 +102,60 @@ function develop_into(env::String, specs::Vector{PackageSpec}, names::Vector{Str
   return nothing
 end
 
+# --target: a separate environment in `target` with every dependency of this
+# package (and Test) as a direct dependency, so a test file loads any of
+# them as with --project=<this checkout>, and the four packages by path
+function write_target_env(target::String, sp::String, adapters::String, app::String)
+  root = TOML.parsefile(joinpath(ROOT, "Project.toml"))
+  deps = Dict{String,Any}(root["deps"])
+  merge!(deps, root["weakdeps"], root["extras"])
+  deps["SparlectraWorkshops"] = root["uuid"]
+  sources = Dict{String,Any}(
+    "SparlectraWorkshops" => Dict("path" => ROOT),
+    "Sparlectra" => Dict("path" => sp),
+    "SparlectraAdapters" => Dict("path" => adapters),
+    "SparlectraApp" => Dict("path" => app),
+  )
+  mkpath(target)
+  rm(joinpath(target, "Manifest.toml"); force = true)
+  open(joinpath(target, "Project.toml"), "w") do io
+    TOML.print(io, Dict{String,Any}("deps" => deps, "sources" => sources); sorted = true)
+  end
+  Pkg.activate(target) do
+    Pkg.resolve()
+    Pkg.instantiate()
+  end
+  println("dev_env: environment ", target, " with SparlectraWorkshops from ", ROOT, ", Sparlectra from ", sp, " and SparlectraApp from ", app)
+  return 0
+end
+
 function main(args::Vector{String})
   relax = "--allow-version-mismatch" in args
-  unknown = filter(a -> a != "--allow-version-mismatch", args)
-  isempty(unknown) || error("unknown argument(s): $(join(unknown, " ")); usage: julia tools/dev_env.jl [--allow-version-mismatch]")
+  target = nothing
+  unknown = String[]
+  i = 1
+  while i <= length(args)
+    if args[i] == "--target"
+      i < length(args) || error("--target needs a folder")
+      target = abspath(args[i+1])
+      i += 2
+    else
+      args[i] == "--allow-version-mismatch" || push!(unknown, args[i])
+      i += 1
+    end
+  end
+  isempty(unknown) || error("unknown argument(s): $(join(unknown, " ")); usage: julia tools/dev_env.jl [--allow-version-mismatch] [--target <folder>]")
 
   parent = dirname(rstrip(ROOT, '/'))
   sp = checkout("SPARLECTRA_PATH", [joinpath(parent, "Sparlectra")])
   sp === nothing && error("no Sparlectra checkout: set SPARLECTRA_PATH or put one into $(joinpath(parent, "Sparlectra"))")
   adapters = joinpath(sp, "lib", "SparlectraAdapters")
   isfile(joinpath(adapters, "Project.toml")) || error("$(sp) has no lib/SparlectraAdapters")
+  if target !== nothing
+    app = checkout("SPARLECTRA_APP_PATH", [joinpath(parent, "SparlectraApp.jl")])
+    app === nothing && error("--target needs a SparlectraApp checkout: set SPARLECTRA_APP_PATH or put one into $(joinpath(parent, "SparlectraApp.jl"))")
+    return write_target_env(target, sp, adapters, app)
+  end
   println("Sparlectra and SparlectraAdapters from ", sp)
   develop_into(ROOT, [PackageSpec(path = sp), PackageSpec(path = adapters)], ["Sparlectra", "SparlectraAdapters"]; relax = relax)
   Pkg.precompile()
