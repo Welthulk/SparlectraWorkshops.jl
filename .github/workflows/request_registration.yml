@@ -1,0 +1,74 @@
+name: Request Julia Registration
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Register even if HEAD changes workflow files (TagBot then has to be tagged by hand)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  request-registration:
+    # nothing runs while the repository is private
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # TagBot cannot tag a commit that changes .github/workflows/* with the
+      # GITHUB_TOKEN (403: Resource not accessible by integration), so stop
+      # here before the registrator starts.
+      - name: Guard, HEAD must not change workflow files
+        if: ${{ !inputs.force }}
+        run: |
+          changed=$(git diff --name-only HEAD^ HEAD -- .github/workflows/)
+          if [ -n "$changed" ]; then
+            echo "The commit to register changes workflow files:"
+            echo "$changed"
+            echo "::error::TagBot cannot tag this commit. Push an ordinary commit first (for example the version bump) and register then, or rerun this workflow with force=true and set the tag by hand afterwards."
+            exit 1
+          fi
+          echo "OK: HEAD changes no workflow files."
+
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.12'
+
+      - name: Determine unreleased version and prepare issue text
+        run: julia .github/scripts/prepare_registration_issue.jl
+
+      - name: Create JuliaRegistrator issue
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const fs = require('fs');
+            const title = fs.readFileSync('release_issue_title.txt', 'utf8').trim();
+            const body = fs.readFileSync('release_issue_body.txt', 'utf8');
+            const issue = await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title,
+              body,
+              // the label keeps the trigger issue out of TagBot's release
+              // notes (TagBot.yml: changelog_ignore)
+              labels: ['registration'],
+            });
+            core.notice(`Created registration issue #${issue.data.number}: ${issue.data.html_url}`);
+            // AutoMerge merges a breaking bump only when the release notes
+            // contain "breaking" or "changelog"; the script takes care of it,
+            // the summary says whether this run was affected.
+            const breaking = fs.readFileSync('release_issue_breaking.txt', 'utf8').trim() === 'true';
+            await core.summary
+              .addHeading(title)
+              .addLink(`Registration issue #${issue.data.number}`, issue.data.html_url)
+              .addRaw(`\n\nRegistered is the state of main: \`${context.sha}\``)
+              .addRaw(`\n\nBreaking bump: ${breaking ? 'YES, the release notes say so (AutoMerge requires it)' : 'no'}`)
+              .addRaw('\n\nWhen triggering again, post the WHOLE block again, including the section "Release notes:". JuliaRegistrator reads only the comment that triggers it; a comment with the trigger line alone removes the notes from the registry pull request.')
+              .write();

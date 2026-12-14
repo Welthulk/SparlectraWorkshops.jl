@@ -1,0 +1,46 @@
+name: CI
+# the test job only reads the repository; the token gets nothing else
+permissions:
+  contents: read
+on:
+  push:
+    branches:
+      - main
+    tags: ['*']
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  # Skip intermediate builds: always.
+  # Cancel intermediate builds: only if it is a pull request build.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+jobs:
+  test:
+    # nothing runs while the repository is private
+    if: github.event.repository.private == false
+    name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.arch }} - ${{ github.event_name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        version:
+          - '1.12'   # the compat floor
+          - '1'      # latest stable
+        os:
+          - ubuntu-latest
+        arch:
+          - x64
+    steps:
+      - uses: actions/checkout@v5
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: ${{ matrix.version }}
+          arch: ${{ matrix.arch }}
+      - uses: julia-actions/cache@v3
+      - uses: julia-actions/julia-buildpkg@v1
+      # the whole suite (profile all): the workshops with their assertions,
+      # every notebook cell by cell, the DTF validation examples, the
+      # workshop installer and the example suite runners
+      - uses: julia-actions/julia-runtest@v1
+        env:
+          SPARLECTRA_TEST_PROFILE: all
