@@ -10,7 +10,7 @@ own:
   (`workshops/notebooks/`) and their documentation pages
   (`workshops/pages/`).
 - `examples/`: the example programs, grouped by topic (`powerflow/`,
-  `state_estimation/`, `others/`, `cgmes/`, `dtf/`), and the suite runners
+  `state_estimation/`, `others/`, `cgmes/`), and the suite runners
   that run a whole group (`examples/run_*_suite.jl`).
 - `tools/install_workshops.jl`: the workshop installer.
 - `src/`: a small module that names where the material is (`examples_dir`,
@@ -18,8 +18,8 @@ own:
   `workshop_names`); the notebooks use it to find the warm-up file of their
   workshop.
 - `test/`: the test suite, the workshops gate: every workshop runs top to
-  bottom with its assertions, every notebook cell by cell, plus the DTF
-  validation examples, the installer and the suite runners.
+  bottom with its assertions, every notebook cell by cell, plus the
+  installer and the suite runners.
 - `docs/`: the overview pages of the examples and the workshops and the
   generator of the notebooks.
 
@@ -121,7 +121,7 @@ julia --project=. test/runtests.jl            # profile all, after tools/dev_env
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
-Profiles: `workshops`, `dtf`, `install`, `all` (default).
+Profiles: `workshops`, `install`, `all` (default).
 
 ## Documentation
 

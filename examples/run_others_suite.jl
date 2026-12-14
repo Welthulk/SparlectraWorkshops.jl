@@ -18,11 +18,8 @@
 
 include(joinpath(@__DIR__, "others", "example_suite_runner.jl"))
 
-# Not registered here: the DTF validation examples
-# (dtf_validation_report.jl, for002_matpower_metadata_validation.jl) are
-# covered by examples/run_val_dtf_suite.jl; library files
-# (internal/*) are not
-# standalone programs.
+# Not registered here: library files (internal/*) are not standalone
+# programs.
 const SUITE_SPECS = ExampleSpec[
   ExampleSpec(name = "3wt_phase_taps", file = "others/exp_3wt_phase_taps.jl", purpose = "3WT in three tap configurations (OLTC, PST/Schraegregler, combined) solved with runpf!"),
   ExampleSpec(name = "transformer_tap_changer_model", file = "others/exp_transformer_tap_changer_model.jl", purpose = "compares :ideal vs :impedance_correction tap_changer_model on an off-nominal-tap transformer"),
@@ -66,7 +63,6 @@ const SUITE_SPECS = ExampleSpec[
 ]
 
 const SUITE_NOTES = [
-  "DTF validation examples are covered by `examples/run_val_dtf_suite.jl` and are not part of this suite.",
   "Short-circuit examples are covered by `examples/run_short_circuit_suite.jl` and are not part of this suite.",
 ]
 

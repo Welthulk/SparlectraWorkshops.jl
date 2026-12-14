@@ -19,12 +19,6 @@ ac_island_solver_summary.csv
 matpower_dcline.csv
 effective_config.yaml
 
-# local DTF/FOR001/FOR002 validation networks
-examples/FOR001*.DAT
-examples/FOR001*.dat
-examples/FOR002*.DAT
-examples/FOR002*.dat
-
 # the local configuration of a checkout started with --project=.
 config/configuration.yaml
 config/configuration.yaml.bck

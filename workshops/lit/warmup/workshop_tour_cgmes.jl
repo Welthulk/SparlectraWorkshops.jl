@@ -5,11 +5,11 @@
 # purpose: compile warm-up of the foreign-formats tour
 #          (workshops/lit/workshop_tour_cgmes.jl): runs every path the chapters
 #          use once (CGMES summary, analysis, import, SV comparison, export,
-#          the IIDM reader and the DTF deck), so the chapters do not stall on
+#          the IIDM reader), so the chapters do not stall on
 #          first-call compilation. Included by the first code cell of the
 #          notebook, which defines the data paths used here (microgrid_be,
 #          microgrid_bd, minigrid_nb, minigrid_bd, powsybl_dir,
-#          powsybl_reference, dtf_deck).
+#          powsybl_reference).
 #          Not part of the library.
 
 """
@@ -65,21 +65,7 @@ function warmup()
     wref, whdr = SparlectraAdapters.DelimitedFiles.readdlm(powsybl_reference, ',', String; quotes = true, header = true)
     wcols = Dict(Symbol(strip(h)) => k for (k, h) in enumerate(vec(whdr)))
     parse(Float64, wref[1, wcols[:v_pu]])
-    wcase = SparlectraAdapters.DTFImporter.read_dtf(dtf_deck)
-    wdnet = SparlectraAdapters.DTFImporter.build_net(wcase)
-    runpf!(wdnet, 50, 1e-8, 0)
-    if !isempty(wcase.outages)
-      wm = SparlectraAdapters.DTFImporter.find_outage_branch_indices(wcase, first(wcase.outages))
-      println("outage resolves to ", wm, ": ", SparlectraAdapters.DTFImporter.outage_match_diagnostic(wcase, first(wcase.outages), wm))
-      if length(wm) == 1
-        wonet = SparlectraAdapters.DTFImporter.build_net(wcase)
-        SparlectraAdapters.DTFImporter.apply_single_branch_outage!(wonet, wm[1])
-        markIsolatedBuses!(net = wonet, log = false)
-        runpf!(wonet, 50, 1e-8, 0; islands_enabled = true)
-        println(maximum(abs(wonet.nodeVec[i]._vm_pu - wdnet.nodeVec[i]._vm_pu) for i in eachindex(wdnet.nodeVec)))
-      end
-    end
   end
-  println("  further paths [s]:                ", round(t_paths; digits = 2), " (CGMES summary, analysis, import, export, IIDM, DTF)")
+  println("  further paths [s]:                ", round(t_paths; digits = 2), " (CGMES summary, analysis, import, export, IIDM)")
   return nothing
 end

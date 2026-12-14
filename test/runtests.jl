@@ -14,11 +14,10 @@
 
 # file: test/runtests.jl
 # purpose: test suite of SparlectraWorkshops, the workshops gate: the
-#          Literate workshops and their notebooks, the DTF validation
-#          examples, the workshop installer and the example suite runners,
-#          one group per test file. Profiles: workshops (the workshops
-#          alone), dtf (the DTF validation examples), install (installer and
-#          suite runners), all (default, every group). Runs with Pkg.test or,
+#          Literate workshops and their notebooks, the workshop installer
+#          and the example suite runners, one group per test file. Profiles:
+#          workshops (the workshops alone), install (installer and suite
+#          runners), all (default, every group). Runs with Pkg.test or,
 #          after tools/dev_env.jl, with
 #          julia --project=. test/runtests.jl [profile]
 using Sparlectra
@@ -64,15 +63,12 @@ end
 
 const TEST_GROUPS = TestGroup[
   TestGroup("workshops", ["test_workshops.jl"], [:run_workshop_tests]),
-  TestGroup("dtf_examples", ["test_dtf_for002_validation_example.jl", "test_dtf_for002_outage_validation_example.jl"], [:run_dtf_for002_validation_example_tests, :run_dtf_for002_outage_validation_example_tests]),
-  TestGroup("legacy_dtf_matpower_export_validation_example", ["test_legacy_dtf_matpower_export_validation_example.jl"], [:run_legacy_dtf_matpower_export_validation_example_tests]),
   TestGroup("workshop_installer", ["test_workshop_installer.jl"], [:run_workshop_installer_tests]),
   TestGroup("example_infra", ["test_example_suites.jl"], [:run_example_suite_infra_tests]),
 ]
 
 const TEST_PROFILES = Dict{Symbol,Vector{String}}(
   :workshops => ["workshops"],
-  :dtf => ["dtf_examples", "legacy_dtf_matpower_export_validation_example"],
   :install => ["workshop_installer", "example_infra"],
   :all => String[g.name for g in TEST_GROUPS],
 )

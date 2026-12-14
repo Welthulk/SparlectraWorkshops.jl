@@ -20,8 +20,8 @@ another file for a single run.
 ## Running the example suites
 
 The example programs are grouped into topic subfolders (`powerflow/`,
-`state_estimation/`, `others/`, `cgmes/`, `dtf/`). The suite runners execute
-a whole group of examples in fresh subprocesses and write a summary (CSV +
+`state_estimation/`, `others/`, `cgmes/`). The suite runners execute a
+whole group of examples in fresh subprocesses and write a summary (CSV +
 Markdown) plus per-example logs to `examples/_out/<suite>/`:
 
 ```bash
@@ -33,9 +33,8 @@ julia --project=. examples/run_short_circuit_suite.jl
 
 Heavy or optional examples are skipped by default (`--include-heavy` /
 `--include-optional` enables them); see `--help` and `--list` for all options.
-DTF validation examples are covered by `examples/run_val_dtf_suite.jl`, the
-CGMES examples by `examples/run_cgmes_suite.jl` and the parallel demos by
-`examples/run_parallel_suite.jl`.
+The CGMES examples are covered by `examples/run_cgmes_suite.jl` and the
+parallel demos by `examples/run_parallel_suite.jl`.
 
 ## Examples that need SparlectraApp
 

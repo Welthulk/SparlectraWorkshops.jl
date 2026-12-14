@@ -45,7 +45,7 @@ then runs without compile pauses.
 
 ````@example workshop_apslf
 using Sparlectra
-using SparlectraAdapters   # the MATPOWER, CGMES, PowSyBl and DTF formats (a package of its own since Sparlectra 2.0.0)
+using SparlectraAdapters   # the MATPOWER, CGMES and PowSyBl formats (a package of its own since Sparlectra 2.0.0)
 using Printf
 
 # the helpers of the parts, defined here so that any part runs on its

@@ -215,7 +215,6 @@ function _user_config_available()
   return project !== nothing && isfile(joinpath(dirname(project), "config", "configuration.yaml"))
 end
 
-# Keep in sync with the identical helpers in examples/run_val_dtf_suite.jl.
 function _csv_cell(value)
   value isa Missing && return ""
   value === nothing && return ""

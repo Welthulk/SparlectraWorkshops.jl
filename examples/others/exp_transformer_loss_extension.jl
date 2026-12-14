@@ -37,14 +37,13 @@ function main(; output_dir = joinpath(@__DIR__, "..", "_out", "transformer_loss_
   Sparlectra.addProsumer!(net = net, busName = "FROM", type = "GENERATOR", p = 0.0, q = 0.0, referencePri = "FROM", vm_pu = 1.0)
   Sparlectra._addPIModelTrafo_by_idx!(net = net, from = 1, to = 2, r_pu = 0.01, x_pu = 0.05, b_pu = -0.002, g_pu = 0.005, status = 1, ratedS = 100.0, ratio = 1.0, shift_deg = 0.0)
 
-  # FOR/DTF transformer G is represented by the native branch PI conductance.
+  # The transformer G is represented by the native branch PI conductance.
   # The proprietary MATPOWER metadata preserves it for Sparlectra round trips.
   net.matpower_branch_metadata[1] = (
     orig_name = "T1A FROM -> TO",
     source_label = "T1A",
     orig_kind = :transformer,
     orig_index = 1,
-    dtf_kind = 'T',
     u_ref_kV = 110.0,
     from_bus_vn_kV = 110.0,
     to_bus_vn_kV = 110.0,

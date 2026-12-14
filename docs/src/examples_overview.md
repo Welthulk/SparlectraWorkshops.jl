@@ -3,8 +3,8 @@
 The examples are part of SparlectraWorkshops and licensed under the Apache
 License 2.0. Runnable examples live under `examples/powerflow/`,
 `examples/others/` (also the shared suite infrastructure),
-`examples/state_estimation/`, `examples/dtf/` and `examples/cgmes/`. They run
-in the environment of the package, from the repository root; in a checkout
+`examples/state_estimation/` and `examples/cgmes/`. They run in the
+environment of the package, from the repository root; in a checkout
 `julia tools/dev_env.jl` develops Sparlectra and SparlectraAdapters into it
 once, then one example runs directly:
 
@@ -14,13 +14,12 @@ julia --project=. examples/<folder>/<example>.jl
 
 or a whole topic through its suite runner (fresh subprocess per example,
 summary at the end): `run_powerflow_suite.jl`, `run_others_suite.jl`,
-`run_state_estimation_suite.jl`, `run_val_dtf_suite.jl`,
-`run_cgmes_suite.jl`, `run_short_circuit_suite.jl` and
-`run_parallel_suite.jl` (parallel vs serial with identity checks). The
-**Suite** column names the runner (`standalone`: run directly;
-`optional`: skipped when its inputs are unavailable). The test suite of the
-package (`test/runtests.jl`, the workshops gate) checks the runner
-infrastructure and runs the DTF validation examples.
+`run_state_estimation_suite.jl`, `run_cgmes_suite.jl`,
+`run_short_circuit_suite.jl` and `run_parallel_suite.jl` (parallel vs
+serial with identity checks). The **Suite** column names the runner
+(`standalone`: run directly; `optional`: skipped when its inputs are
+unavailable). The test suite of the package (`test/runtests.jl`, the
+workshops gate) checks the runner infrastructure.
 
 Five examples need SparlectraApp, an optional dependency of the package:
 `exp_programmatic_api.jl`, `exp_powerflow_service.jl`,
@@ -119,18 +118,6 @@ The theory links point to the documentation of Sparlectra.jl.
 | `cgmes/cgmes_export_physical.jl` | CGMES export of a net built from line data in ohm/km and nF/km (`addACLinePerKm!`), with the re-import | others |
 | `cgmes/cgmes_state_export.jl` | state of an imported delivery as SSH, SV and DL against its EQ (`writeCGMESStateProfiles`), with the re-import | others |
 | `cgmes/val_realgrid_remeasure.jl` | RealGrid measurement ladder: baseline, Q-limits, distributed slack, machine control | standalone |
-
-## DTF validation (Testnetz13 / FOR001-FOR002)
-
-External FOR001/FOR002 datasets are not shipped; place files under
-`data/DTF/` of SparlectraAdapters, set `SPARLECTRA_DTF_DIR` to their directory, or pass
-`--dtf-file`/`--for002-file`.
-
-| Example | Demonstrates | Suite |
-|---|---|---|
-| `run_val_dtf_suite.jl` | unified CLI: audit, base-case and outage validation, MATPOWER round trip (`--mode`, `--case`) | val_dtf |
-| `dtf/dtf_validation_report.jl` | cross-case CSV/Markdown validation report | standalone |
-| `dtf/for002_matpower_metadata_validation.jl` | FOR002/MATPOWER metadata fixtures | standalone |
 
 ## State estimation
 

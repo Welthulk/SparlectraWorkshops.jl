@@ -42,7 +42,7 @@ takes depends on the machine; every later cell then runs without compile pauses.
 
 ````@example workshop_tour
 using Sparlectra
-using SparlectraAdapters   # the MATPOWER, CGMES, PowSyBl and DTF formats (a package of its own since Sparlectra 2.0.0)
+using SparlectraAdapters   # the MATPOWER, CGMES and PowSyBl formats (a package of its own since Sparlectra 2.0.0)
 using Random
 
 # solve helper used by all chapters (25 iterations, tolerance 1e-8)

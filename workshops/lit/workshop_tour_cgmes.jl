@@ -6,11 +6,10 @@
 #          formats of other tools that Sparlectra reads. CGMES (what an
 #          ENTSO-E delivery is, reading and analyzing it, bus-branch and
 #          node-breaker imports with and without a TP profile, #314, SV
-#          validation, the export round trip), PowSyBl IIDM (the same
-#          network as pypowsybl wrote it, compared with OpenLoadFlow) and
-#          the legacy DTF deck (FOR001 with its outage records). Runs on
-#          the official conformity test sets, fetched on demand, plus the
-#          shipped PowSyBl and DTF files.
+#          validation, the export round trip) and PowSyBl IIDM (the same
+#          network as pypowsybl wrote it, compared with OpenLoadFlow). Runs
+#          on the official conformity test sets, fetched on demand, plus the
+#          shipped PowSyBl file.
 
 # # The Sparlectra workshop tour: foreign formats
 #
@@ -23,8 +22,7 @@
 # power-grid-model JSON inside it, and MATPOWER, the lingua franca of the
 # basic tour. Everything else is a FOREIGN format: the exchange format of
 # another tool, with that tool's model of a network, its conventions and
-# its blind spots. Three of them are read natively, and this tour takes
-# each one apart:
+# its blind spots. This tour takes two of them apart:
 #
 # - **CGMES** (Common Grid Model Exchange Standard), how European TSOs
 #   exchange grid models: a DELIVERY of several RDF/XML files, each
@@ -35,9 +33,6 @@
 #   grid framework, with node-breaker substations, tap changers and
 #   limits; chapter 6 reads a file that pypowsybl wrote and compares the
 #   result with OpenLoadFlow.
-# - **DTF**, the fixed-column input deck (FOR001) of a legacy load-flow
-#   program, with its own outage records; chapter 7 reads the shipped demo
-#   deck and applies an outage from it.
 #
 # 1. CGMES: anatomy of a delivery, profiles, and what a summary shows
 # 2. CGMES: when an import cannot work, the analysis report
@@ -46,7 +41,6 @@
 # 5. CGMES: the export round trip
 # 6. PowSyBl IIDM: the same network as pypowsybl delivers it, compared
 #    with OpenLoadFlow
-# 7. DTF: a legacy input deck, its cards, and an outage from its records
 
 #nb # ## Setup
 #nb # This notebook runs in the workshop folder that the installer sets up
@@ -61,30 +55,30 @@
 
 # ## Warm-up and the test data
 #
-# Three data sources, one per format. The ENTSO-E conformity package
+# Two data sources, one per format. The ENTSO-E conformity package
 # bundles reference networks in several variants;
 # `ensureCGMESTestConfigurations` downloads and extracts it once into a
 # local cache and returns the extraction root (chapters 1 to 5). The
-# PowSyBl file and the DTF demo deck ship with Sparlectra under
-# `data/powsybl` and `data/dtf_demo` (chapters 6 and 7), nothing to fetch.
+# PowSyBl file ships with SparlectraAdapters under `data/powsybl`
+# (chapter 6), nothing to fetch.
 #
 # This cell defines what the chapters share (the `using` clause and all
 # data paths: the conformity root with its download, the MicroGrid and
-# MiniGrid deliveries, the PowSyBl file with its OpenLoadFlow reference and
-# the DTF deck), so any chapter can run on its own after it; a code cell
+# MiniGrid deliveries, the PowSyBl file with its OpenLoadFlow reference),
+# so any chapter can run on its own after it; a code cell
 # that uses a name from another cell says so in a comment. Julia compiles
 # each function on first use. The cell's last line, `warmup()`, runs every
 # path the chapters exercise once, output discarded (the first power-flow
 # solve on a two-bus net, the CGMES summary, analysis, import with and
 # without TP, the result tables, the SV comparison and the export, the IIDM
-# reader with its OpenLoadFlow-like run, and the DTF deck with an outage),
+# reader with its OpenLoadFlow-like run),
 # so the timing of the MicroGrid solve in Chapter 3 is the solve, not the
 # compiler; its code is in `workshops/lit/warmup/workshop_tour_cgmes.jl` of the
 # package. How long the warm-up takes depends on the machine; every later cell then
 # runs without compile pauses.
 
 using Sparlectra
-using SparlectraAdapters   # the MATPOWER, CGMES, PowSyBl and DTF formats (a package of its own since Sparlectra 2.0.0)
+using SparlectraAdapters   # the MATPOWER, CGMES and PowSyBl formats (a package of its own since Sparlectra 2.0.0)
 
 root = SparlectraAdapters.CGMESImporter.ensureCGMESTestConfigurations()
 println("conformity sets under: ", root)
@@ -95,13 +89,11 @@ microgrid_bd = joinpath(root, "MicroGrid", "BaseCase_BC", "CGMES_v2.4.15_MicroGr
 minigrid_nb = joinpath(root, "MiniGrid", "NodeBreaker", "CGMES_v2.4.15_MiniGridTestConfiguration_BaseCase_Complete_v3")
 minigrid_bd = joinpath(root, "MiniGrid", "NodeBreaker", "CGMES_v2.4.15_MiniGridTestConfiguration_Boundary_v3")
 
-## the shipped files of chapters 6 and 7
+## the shipped file of chapter 6
 powsybl_dir = joinpath(pkgdir(SparlectraAdapters), "data", "powsybl")
 ## the solution OpenLoadFlow computed for that file, kept with the tests
 powsybl_reference = joinpath(pkgdir(SparlectraAdapters), "test", "fixtures", "powsybl", "micro_grid_be.powsybl", "reference_buses.csv")
-dtf_deck = joinpath(pkgdir(SparlectraAdapters), "data", "dtf_demo", "sp_dtf5.DAT")
 println("PowSyBl file: ", joinpath(powsybl_dir, "micro_grid_be.xiidm"))
-println("DTF deck: ", dtf_deck)
 
 ## compile every path the chapters use once; the warm-up code is in
 ## workshops/lit/warmup/workshop_tour_cgmes.jl of SparlectraWorkshops
@@ -369,100 +361,10 @@ println("largest bus voltage difference |dV| against OpenLoadFlow over ", size(r
 # next to a reference written with pypowsybl; without one, the file alone
 # imports just the same. Details: [PowSyBl Import](https://welthulk.github.io/Sparlectra.jl/powsybl_import/).
 #
-# ## Chapter 7: DTF, a legacy input deck with its own outage records
-#
-# **What DTF is.** A fixed-column text deck of a legacy load-flow program:
-# FOR001 is the input (the network plus run parameters), FOR002 the
-# program's printed result report. The deck of this chapter,
-# `data/dtf_demo/sp_dtf5.DAT`, is a self-built five-bus network in that
-# layout (a ring of 110 kV lines, one 110/20 kV transformer with a tap
-# control, two outage records); decks of other origin are external data
-# and do not ship. A deck is a sequence of CARDS in a fixed order: parameter and
-# text cards, the nominal voltages the voltage-level indices refer to, a
-# size card with the bus and branch counts and the NAMED slack bus, the
-# branch cards (`L` for a line, `T` for a transformer, with impedances in
-# ohm and admittances in siemens at the voltage level the card names),
-# compensation cards, transformer-control cards
-# (winding voltages, the longitudinal tap range and step, an optional
-# skew-angle regulator), the bus cards (type, level index, name, start
-# voltage, load, generation), and after the buses an optional block of
-# OUTAGE records between `AUSFALL` and `ENDE`, one branch outage per line.
-# There is no per-terminal switch: a branch is in or out. Sparlectra reads
-# the deck into typed records, raw lines included, and builds the network
-# from them.
-#
-# **Example 7.1: reading the deck.** `read_dtf` parses the cards;
-# everything the deck says stays on the case object before any network
-# exists:
-
-## uses: dtf_deck (warm-up cell)
-case = SparlectraAdapters.DTFImporter.read_dtf(dtf_deck)
-println("deck: base ", case.baseMVA, " MVA, ", length(case.buses), " buses, ", length(case.branches), " branches (", count(b -> b.kind == 'T', case.branches), " transformers), ", length(case.transformer_controls), " transformer control(s), ", length(case.outages), " outage record(s)")
-println("nominal voltages (kV): ", join(case.nominal_voltages_kv, ", "), "; slack bus of the size card: ", case.size.slack)
-@assert (length(case.buses), length(case.branches), length(case.transformer_controls), length(case.outages)) == (5, 6, 1, 2)  #src
-
-# **Example 7.2: the network and its solve.** `build_net` turns the records
-# into a `Net` (transformer transverse admittance on the branch, the named
-# slack as the reference, PQ buses kept as fixed injections); from there
-# it is the ordinary solver:
-
-## uses: case (Example 7.1)
-@isdefined(case) || error("Run Example 7.1 first: it sets up case.")
-dnet = SparlectraAdapters.DTFImporter.build_net(case)
-println("network: ", length(dnet.nodeVec), " buses, ", length(dnet.branchVec), " branches")
-@assert length(dnet.nodeVec) == length(case.buses)                          #src
-dite, derg = runpf!(dnet, 50, 1e-8, 0)
-@assert derg == 0                                                           #src
-calcNetLosses!(dnet)
-println("solved in ", dite, " NR iterations; network active power losses [MW], computed: ", round(dnet.totalLosses[end][1]; digits = 3))
-
-# Reading aid (Example 7.2): a deck of the legacy program comes with its
-# FOR002 report, the program's result for the same deck; the example
-# `examples/dtf/dtf_validation_base.jl` parses such a report and compares
-# bus voltages, branch flows and generator reactive power line by line.
-# That comparison is how the DTF path was validated, and the place to look
-# when a deck of your own disagrees with its old report. The demo deck has
-# no such report: it was never run by the legacy program.
-#
-# **Example 7.3: an outage from the deck.** The records between `AUSFALL`
-# and `ENDE` name branches by kind, level, parallel identifier and the two
-# bus names; `find_outage_branch_indices` resolves one to the base
-# network's branches (exactly one match is required, a miss or an
-# ambiguity is a diagnostic, not a guess), `apply_single_branch_outage!`
-# takes the branch out, and the solve repeats:
-
-## uses: case (Example 7.1); dnet (Example 7.2)
-@isdefined(case) || error("Run Example 7.1 first: it sets up case.")
-@isdefined(dnet) || error("Run Example 7.2 first: it sets up dnet.")
-if isempty(case.outages)
-  println("this deck carries no outage records")
-else
-  outage = first(case.outages)
-  matches = SparlectraAdapters.DTFImporter.find_outage_branch_indices(case, outage)
-  println("first outage record resolves to branch index(es) ", matches, ": ", SparlectraAdapters.DTFImporter.outage_match_diagnostic(case, outage, matches))
-  if length(matches) == 1
-    onet = SparlectraAdapters.DTFImporter.build_net(case)
-    SparlectraAdapters.DTFImporter.apply_single_branch_outage!(onet, matches[1])
-    markIsolatedBuses!(net = onet, log = false)
-    oite, oerg = runpf!(onet, 50, 1e-8, 0; islands_enabled = true)
-    @assert oerg == 0                                                       #src
-    dv = maximum(abs(onet.nodeVec[i]._vm_pu - dnet.nodeVec[i]._vm_pu) for i in eachindex(dnet.nodeVec))
-    println("with the outage: solved in ", oite, " NR iterations; largest bus voltage change |dVm| against the base case [pu]: ", round(dv; sigdigits = 3))
-  end
-end
-
-# Reading aid (Example 7.3): the outage records are part of the deck, so a
-# DTF study is reproducible from the file alone; the Web UI and the service
-# apply them the same way (`for001Contingencies`). What the deck cannot
-# say (a one-sided open branch, a switch) has no record, and the importer
-# does not invent one.
-#
 # ## Where to go next
 #
 # - [PowSyBl Import](https://welthulk.github.io/Sparlectra.jl/powsybl_import/):
 #   what the IIDM reader resolves, the conventions against OpenLoadFlow.
-# - [DTF Format](https://welthulk.github.io/Sparlectra.jl/dtf_format/):
-#   the cards, the outage records, the validation workflow against FOR002.
 # - [CGMES Import](https://welthulk.github.io/Sparlectra.jl/cgmes_import/):
 #   the mapping reference, config keys, placeholder guards, and the
 #   topology processor.

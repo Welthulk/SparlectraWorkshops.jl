@@ -45,7 +45,7 @@ modes below give visibly different shares.
 
 ````@example workshop_distributed_slack
 using Sparlectra
-using SparlectraAdapters   # the MATPOWER, CGMES, PowSyBl and DTF formats (a package of its own since Sparlectra 2.0.0)
+using SparlectraAdapters   # the MATPOWER, CGMES and PowSyBl formats (a package of its own since Sparlectra 2.0.0)
 using Printf
 
 function write_demo_case(dir)

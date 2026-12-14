@@ -39,8 +39,8 @@ jobs:
       - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
       # the whole suite (profile all): the workshops with their assertions,
-      # every notebook cell by cell, the DTF validation examples, the
-      # workshop installer and the example suite runners
+      # every notebook cell by cell, the workshop installer and the example
+      # suite runners
       - uses: julia-actions/julia-runtest@v1
         env:
           SPARLECTRA_TEST_PROFILE: all
