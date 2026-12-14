@@ -1,0 +1,130 @@
+# Copyright 2023-2026 Udo Schmitz
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# file: tools/dev_env.jl
+# purpose: development environment of this checkout. Develops Sparlectra and
+#          SparlectraAdapters from a Sparlectra checkout into the manifest of
+#          this package (Manifest.toml, ignored by Git), so the examples and
+#          the tests run against that checkout:
+#            julia tools/dev_env.jl [--allow-version-mismatch]
+#            julia --project=. test/runtests.jl
+#          SPARLECTRA_PATH names the Sparlectra checkout (default: the
+#          folder Sparlectra next to this checkout). SparlectraApp is an
+#          optional dependency (a weak dependency in Project.toml): Julia
+#          does not load a weak dependency of the active project, so the
+#          script puts it into a second environment, app_env/ (ignored), with
+#          Sparlectra, SparlectraAdapters and SparlectraApp from the same
+#          checkouts. The examples that need SparlectraApp run there
+#          (`julia --project=app_env examples/...`), and the suite runners
+#          use it for them. SPARLECTRA_APP_PATH names the SparlectraApp
+#          checkout (default: the folder SparlectraApp.jl next to this
+#          checkout, else the folder app/ of the Sparlectra checkout); without
+#          one, app_env/ is not written.
+#          --allow-version-mismatch: a checkout whose package versions are
+#          outside the [compat] entries of Project.toml (for example a branch
+#          before the version bump) is refused by Pkg. With this option the
+#          script resolves in a temporary copy of Project.toml without those
+#          compat entries and copies the manifest back; Project.toml stays
+#          unchanged. Pkg.test and Pkg.instantiate resolve again and refuse
+#          such a manifest, `julia --project=. test/runtests.jl` runs on it.
+
+using Pkg
+using TOML
+
+const ROOT = normpath(joinpath(@__DIR__, ".."))
+const APP_ENV = joinpath(ROOT, "app_env")
+const DEV_NAMES = ("Sparlectra", "SparlectraAdapters", "SparlectraApp")
+
+function checkout(var::String, defaults::Vector{String})::Union{Nothing,String}
+  given = strip(get(ENV, var, ""))
+  if !isempty(given)
+    isfile(joinpath(given, "Project.toml")) || error("$(var)=$(given) is not a package checkout (no Project.toml)")
+    return abspath(expanduser(given))
+  end
+  for d in defaults
+    isfile(joinpath(d, "Project.toml")) && return abspath(d)
+  end
+  return nothing
+end
+
+# Develops `specs` into the environment `env`. With `relax`, the compat
+# entries of the developed packages are dropped in a temporary copy of the
+# project, which is resolved instead; its manifest is copied back.
+function develop_into(env::String, specs::Vector{PackageSpec}, names::Vector{String}; relax::Bool)
+  if !relax
+    Pkg.activate(env)
+    try
+      Pkg.develop(specs)
+    catch err
+      # the expected failure: a checkout version outside [compat]
+      err isa Pkg.Resolve.ResolverError || rethrow()
+      println(stderr, "\nPkg refused the checkout versions: ", sprint(showerror, err))
+      println(stderr, "A checkout before the version bump needs --allow-version-mismatch (see the header of this file).")
+      exit(1)
+    end
+    return nothing
+  end
+  tmp = mktempdir()
+  project = TOML.parsefile(joinpath(env, "Project.toml"))
+  compat = get(project, "compat", Dict{String,Any}())
+  for n in names
+    delete!(compat, n)
+  end
+  open(io -> TOML.print(io, project), joinpath(tmp, "Project.toml"), "w")
+  isdir(joinpath(env, "src")) && cp(joinpath(env, "src"), joinpath(tmp, "src"))
+  Pkg.activate(tmp)
+  Pkg.develop(specs)
+  cp(joinpath(tmp, "Manifest.toml"), joinpath(env, "Manifest.toml"); force = true)
+  Pkg.activate(env)
+  println("Manifest of ", env, " written without the compat entries of ", join(names, ", "), " (--allow-version-mismatch)")
+  return nothing
+end
+
+function main(args::Vector{String})
+  relax = "--allow-version-mismatch" in args
+  unknown = filter(a -> a != "--allow-version-mismatch", args)
+  isempty(unknown) || error("unknown argument(s): $(join(unknown, " ")); usage: julia tools/dev_env.jl [--allow-version-mismatch]")
+
+  parent = dirname(rstrip(ROOT, '/'))
+  sp = checkout("SPARLECTRA_PATH", [joinpath(parent, "Sparlectra")])
+  sp === nothing && error("no Sparlectra checkout: set SPARLECTRA_PATH or put one into $(joinpath(parent, "Sparlectra"))")
+  adapters = joinpath(sp, "lib", "SparlectraAdapters")
+  isfile(joinpath(adapters, "Project.toml")) || error("$(sp) has no lib/SparlectraAdapters")
+  println("Sparlectra and SparlectraAdapters from ", sp)
+  develop_into(ROOT, [PackageSpec(path = sp), PackageSpec(path = adapters)], ["Sparlectra", "SparlectraAdapters"]; relax = relax)
+  Pkg.precompile()
+
+  app = checkout("SPARLECTRA_APP_PATH", [joinpath(parent, "SparlectraApp.jl"), joinpath(sp, "app")])
+  if app === nothing
+    println("No SparlectraApp checkout (SPARLECTRA_APP_PATH): app_env/ is not written; the examples that need SparlectraApp are skipped by the suite runners.")
+    return 0
+  end
+  println("SparlectraApp from ", app, " into ", APP_ENV)
+  mkpath(APP_ENV)
+  # the environment of the examples that need SparlectraApp: the three
+  # packages with the compat entries of this package
+  root = TOML.parsefile(joinpath(ROOT, "Project.toml"))
+  uuids = merge(root["deps"], root["weakdeps"])
+  env_project = Dict{String,Any}(
+    "deps" => Dict(n => uuids[n] for n in DEV_NAMES),
+    "compat" => Dict(n => root["compat"][n] for n in DEV_NAMES),
+  )
+  open(io -> TOML.print(io, env_project), joinpath(APP_ENV, "Project.toml"), "w")
+  develop_into(APP_ENV, [PackageSpec(path = sp), PackageSpec(path = adapters), PackageSpec(path = app)], collect(DEV_NAMES); relax = relax)
+  Pkg.precompile()
+  println("Done: julia --project=. test/runtests.jl runs the tests; julia --project=app_env examples/<file>.jl runs an example that needs SparlectraApp.")
+  return 0
+end
+
+exit(Base.invokelatest(main, ARGS))

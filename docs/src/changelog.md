@@ -1,0 +1,29 @@
+# Changelog
+
+## Version 2.0.0 - unreleased
+
+First release of SparlectraWorkshops, with the version of the Sparlectra
+release it belongs to.
+
+### Added
+
+- The workshops of Sparlectra as a package of their own: fourteen Literate
+  sources with their warm-up files, the notebooks and the documentation
+  pages generated from them (AGPL-3.0-or-later).
+- The example programs of Sparlectra and their suite runners (Apache 2.0).
+- The workshop installer `tools/install_workshops.jl`, which now installs
+  SparlectraWorkshops next to Sparlectra and SparlectraAdapters and takes the
+  notebooks from it (`--workshops-rev`, `--workshops-path`).
+- The module `SparlectraWorkshops` with the paths of the material
+  (`warmup_file` finds the warm-up file of a workshop).
+- `tools/dev_env.jl` for a development environment against a Sparlectra
+  checkout, with the environment `app_env/` for the examples that need the
+  optional SparlectraApp.
+
+### Changed
+
+- The examples run in the environment of the package (`--project=.`) instead
+  of `examples/Project.toml`; the five examples that use SparlectraApp check
+  for it and say how to add it.
+- The test suite of the examples and the workshops (formerly
+  `examples/test/runtests.jl` of Sparlectra) is the test suite of the package.
