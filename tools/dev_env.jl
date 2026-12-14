@@ -29,7 +29,7 @@
 #          (`julia --project=app_env examples/...`), and the suite runners
 #          use it for them. SPARLECTRA_APP_PATH names the SparlectraApp
 #          checkout (default: the folder SparlectraApp.jl next to this
-#          checkout, else the folder app/ of the Sparlectra checkout); without
+#          checkout); without
 #          one, app_env/ is not written.
 #          --allow-version-mismatch: a checkout whose package versions are
 #          outside the [compat] entries of Project.toml (for example a branch
@@ -160,7 +160,7 @@ function main(args::Vector{String})
   develop_into(ROOT, [PackageSpec(path = sp), PackageSpec(path = adapters)], ["Sparlectra", "SparlectraAdapters"]; relax = relax)
   Pkg.precompile()
 
-  app = checkout("SPARLECTRA_APP_PATH", [joinpath(parent, "SparlectraApp.jl"), joinpath(sp, "app")])
+  app = checkout("SPARLECTRA_APP_PATH", [joinpath(parent, "SparlectraApp.jl")])
   if app === nothing
     println("No SparlectraApp checkout (SPARLECTRA_APP_PATH): app_env/ is not written; the examples that need SparlectraApp are skipped by the suite runners.")
     return 0
