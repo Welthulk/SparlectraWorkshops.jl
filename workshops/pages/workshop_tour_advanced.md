@@ -995,7 +995,9 @@ Would the network survive the loss of any single branch? An N-1 batch
 answers that by outaging every branch in turn and re-solving. The API
 does the bookkeeping that is easy to get wrong: every case works on its
 own copy of the SOLVED base case (warm start, the base net is never
-mutated), and failures are REPORTED per case, never thrown.
+mutated; a base case that does not converge even with the rescue
+strategies leaves flat starts and a warning), and failures are REPORTED
+per case, never thrown.
 
 **Example 5.1: an N-1 batch with a stranded spur.** The 7-bus ring of
 the basic tour's Example 1.1 (diagram there) is too forgiving for a demo

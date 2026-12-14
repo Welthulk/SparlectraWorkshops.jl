@@ -241,7 +241,10 @@ end
 # the ring. The 133 are mostly voltage events: two lines whose outages
 # each lower the same buses a little, together below 0.9 pu. That is why a
 # rule that keeps only pairs with a single near a limit misses some of
-# them; the full list is the safe choice on a network of this size.
+# them; the full list is the safe choice on a network of this size. No
+# selection rule ships, so no pair is dropped; a pair known to be critical
+# can also be passed as a `ContingencyCase` of kind `:pair` of its own and
+# is then solved in every run without the full list.
 
 # ## 8. Reading the results
 #

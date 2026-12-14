@@ -15,8 +15,9 @@
 # Date: 2026-08-26
 # file: examples/state_estimation/state_estimation_imag_bad_data.jl
 # purpose: current-magnitude measurements (ImagMeas) and bad-data localization
-#          stage 1 (SE phase 1): shows that added branch currents raise the
-#          residual sensitivity wii of the power measurements without touching
+#          stage 1 (SE phase 1): shows that added branch currents can raise
+#          the residual sensitivity wii of power measurements (here; it
+#          depends on the network and the measurement set) without touching
 #          observability, then locates a gross error via sequential elimination
 #          and prints the trace. Also demonstrates the ImagMeas value gate.
 

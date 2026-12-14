@@ -937,8 +937,10 @@ println("Example 8 set with the injection suggestion: quality = ", g16.quality, 
 
 Reading aid (Example 16): two injection rows close the deficit of two,
 one flow pair on B6-B7 closes both at once. The PMU list needs two steps
-for one angle: the first PMU of a set only fixes the time-base offset of
-Example 12, the second fixes the angle of B7. Its magnitude stays dark,
+for one angle: the first PMU of a set adds the time-base offset of
+Example 12 as a state, and its single angle row is critical for it
+(whether the offset is identifiable depends on the whole measurement
+set); the second PMU fixes the angle of B7. Its magnitude stays dark,
 because a PMU here counts as an angle only; the placement stops and says
 so. See `examples/state_estimation/state_estimation_observable_islands.jl`
 for the same chain on sp_case118 and sp_case1354.

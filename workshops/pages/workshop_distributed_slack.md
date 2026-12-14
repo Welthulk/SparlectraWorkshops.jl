@@ -11,8 +11,9 @@ megawatt of load not covered by scheduled generation, plus all network
 losses, to ONE reference bus. Real interconnections do not work that way:
 primary and secondary control spread the imbalance over many governors,
 each contributing according to its participation factor. The distributed
-slack in [Sparlectra.jl](https://github.com/Welthulk/Sparlectra.jl) models
-exactly that: the imbalance $\lambda$ becomes an extra solver state, and
+slack in [Sparlectra.jl](https://github.com/Welthulk/Sparlectra.jl) takes
+over that sharing as a steady-state rule (it does not model the control
+itself, no droop and no dynamics): the imbalance $\lambda$ becomes an extra solver state, and
 every participating generator picks up its share
 $\Delta P_i = \alpha_i \, \lambda$ with $\sum_i \alpha_i = 1$.
 
@@ -246,8 +247,10 @@ Whatever the mode, the same pipeline runs per synchronous island:
 - The surviving raw weights are normalized to $\sum \alpha = 1$ and
   aggregated per bus; the solver then adds one state $\lambda$ and every
   participant moves by $\alpha_i \lambda$. With
-  `distributed_slack_respect_p_limits = true` (default) a participant is
-  clamped at its P limit and the remainder redistributes over the rest.
+  `distributed_slack_respect_p_limits = true` (default) a participant
+  whose corrected output leaves its P limits gives one warning and is
+  counted (`distributed_slack_p_limit_violations`); it is not clamped and
+  nothing is redistributed, so check the unit limits in the results.
 
 ## The honest failure: no valid participant
 

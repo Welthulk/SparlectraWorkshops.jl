@@ -26,8 +26,8 @@
 #    the feeder impedance $Z_Q = U_n^2 / S_k''$, so the connection-bus
 #    voltage droops under load.
 # 3. **Distributed slack**: the active-power imbalance is picked up by the
-#    generators according to participation factors, the primary-control
-#    picture.
+#    generators according to participation factors, a steady-state
+#    sharing rule, not a model of the frequency control.
 #
 # The theory behind the comparison is on
 # [Slack Bus and External Grid Sources](https://welthulk.github.io/Sparlectra.jl/slack_vs_source/);
