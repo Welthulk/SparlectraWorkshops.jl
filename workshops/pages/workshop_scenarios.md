@@ -245,9 +245,9 @@ carry the scenarios block.
 
 ## Where to go from here
 
-- [N-1 Contingency Analysis](../contingency.md): correlated events, N-2
+- [N-1 Contingency Analysis](https://welthulk.github.io/Sparlectra.jl/contingency/): correlated events, N-2
   pairs, screening and the display names.
-- [Sparlectra Case Format](../scf.md): the scenarios block with `kind`
+- [Sparlectra Case Format](https://welthulk.github.io/Sparlectra.jl/scf/): the scenarios block with `kind`
   and `events`.
 - The example `examples/others/exp_contingency_events.jl` runs the same
   steps as a script.

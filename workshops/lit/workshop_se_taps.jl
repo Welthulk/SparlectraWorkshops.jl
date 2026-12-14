@@ -13,8 +13,8 @@
 # # Taps, phasors and topology
 #
 # > **Level: Expert**, third part of the state-estimation series after the
-# > [basics notebook](https://welthulk.github.io/Sparlectra.jl/generated/workshop_state_estimation/)
-# > and [bad data and parameter estimation](https://welthulk.github.io/Sparlectra.jl/generated/workshop_se_diagnostics/).
+# > [basics notebook](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_state_estimation/)
+# > and [bad data and parameter estimation](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_se_diagnostics/).
 #
 # The first two chapters treated the network model as given and asked what
 # the measurements say about the STATE. This one asks the harder question:
@@ -736,7 +736,7 @@ println("replacement mode:")
 #
 # | Symptom | Likely cause | What to do |
 # |---|---|---|
-# | A few rows carry large normalized residuals, the rest are clean | **Measurement error** | Bad-data localization and elimination, see the [diagnostics chapter](https://welthulk.github.io/Sparlectra.jl/generated/workshop_se_diagnostics/) |
+# | A few rows carry large normalized residuals, the rest are clean | **Measurement error** | Bad-data localization and elimination, see the [diagnostics chapter](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_se_diagnostics/) |
 # | Residuals are large across a whole area, elimination removes healthy rows without curing $J$ | **Model error**: a tap or a shunt | Release the parameter (`setTapEstimation!`, `setShuntEstimation!`) and check whether $J$ drops |
 # | Flow rows near zero on an element the model believes is in service, or flow on one it believes is open | **Topology error** | Read `validate_topology`, correct the status, never let the estimator switch it |
 # | $J$ is small or zero and everything looks perfect | **Too few measurements** | Check `dof`: at zero there is nothing to check, and a released tap may have been frozen |

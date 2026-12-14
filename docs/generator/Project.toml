@@ -1,0 +1,12 @@
+# the environment of docs/generate_notebooks.jl: Literate writes the
+# notebooks and the documentation pages of the workshops from their sources.
+# It is separate from docs/Project.toml, the environment of the documentation
+# build, so the generator does not need Sparlectra.
+[deps]
+JSON3 = "0f8b85d8-7281-11e9-16c2-39a750bddbf1"
+Literate = "98b081ad-f1c9-55d3-8b20-4c87d4299306"
+
+[compat]
+JSON3 = "1"
+Literate = "2"
+julia = "1.12"

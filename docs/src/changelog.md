@@ -16,6 +16,9 @@ release it belongs to.
   notebooks from it (`--workshops-rev`, `--workshops-path`).
 - The module `SparlectraWorkshops` with the paths of the material
   (`warmup_file` finds the warm-up file of a workshop).
+- The documentation of the package, with every workshop as a page
+  (`docs/make.jl`, <https://welthulk.github.io/SparlectraWorkshops.jl/>);
+  the documentation of Sparlectra links to it.
 - `tools/dev_env.jl` for a development environment against a Sparlectra
   checkout, with the environment `app_env/` for the examples that need the
   optional SparlectraApp.

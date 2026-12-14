@@ -272,7 +272,7 @@ println("mode B: ", join(basename.(files_b), ", "))
 
 ## Where to go from here
 
-- [QSTS: Snapshot Series](../qsts.md): the modes, the series format, the
+- [QSTS: Snapshot Series](https://welthulk.github.io/Sparlectra.jl/qsts/): the modes, the series format, the
   result quantities and the configuration keys.
 - The example `examples/others/exp_scf_series.jl` runs the same day as a
   script and solves one step by hand with `apply!` and `runpf!`.

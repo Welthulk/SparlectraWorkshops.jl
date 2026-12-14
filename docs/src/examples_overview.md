@@ -140,4 +140,4 @@ The theory links point to the documentation of Sparlectra.jl.
 | `state_estimation_measurement_table.jl` | measurement table: generator and estimation on `sp_case14` (name keys, noise 0 and with noise), pseudo rows for cut injection rows, bad-data elimination on the SmallGrid fixture (mRID keys) | state_estimation |
 | `bench_takahashi_diagnostics.jl` | benchmark: dense `pinv` vs Takahashi selected inverse (`takahashi_min_states`) | (manual, not in suite) |
 | `h_matrix_observability_demo.jl` | matrix-level observability/redundancy exploration | state_estimation |
-| `mc_state_estimation_study.jl` | Monte-Carlo WLS error statistics on the 7-bus [workshop-tour network](../../workshops/pages/workshop_tour.md) (M = 500) | state_estimation |
+| `mc_state_estimation_study.jl` | Monte-Carlo WLS error statistics on the 7-bus [workshop-tour network](generated/workshop_tour.md) (M = 500) | state_estimation |
