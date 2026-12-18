@@ -189,8 +189,8 @@ function _package_available(name::AbstractString)
 end
 
 # The environment app_env/ of a checkout, written by tools/dev_env.jl:
-# Sparlectra, SparlectraAdapters and the optional SparlectraApp, which Julia
-# does not load from this package's own environment (a weak dependency).
+# Sparlectra, SparlectraAdapters and SparlectraApp, which is no dependency of
+# this package and so not in its own environment.
 _optional_env_project() = normpath(joinpath(@__DIR__, "..", "..", "app_env", "Project.toml"))
 
 """

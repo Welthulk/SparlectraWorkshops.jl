@@ -55,9 +55,9 @@ run_example(f, args...; kwargs...) = Base.invokelatest(f, args...; kwargs...)
 """
     require_sparlectra_app(file::AbstractString)
 
-SparlectraApp (service layer, Web UI, `run_sparlectra_api`) is an optional
-dependency of SparlectraWorkshops: a weak dependency, which Julia does not
-load from the active project. An example that uses it calls this before
+SparlectraApp (service layer, Web UI, `run_sparlectra_api`) is no dependency
+of SparlectraWorkshops, so the environment of the package does not provide
+it. An example that uses it calls this before
 `using SparlectraApp`; without SparlectraApp in the active environment it
 stops with an error that says how to add it, instead of the stack trace of
 a failed `using`.
@@ -65,7 +65,7 @@ a failed `using`.
 function require_sparlectra_app(file::AbstractString)
   Base.find_package("SparlectraApp") === nothing || return nothing
   error("""
-    $(file) needs SparlectraApp, an optional dependency of SparlectraWorkshops,
+    $(file) needs SparlectraApp, which is no dependency of SparlectraWorkshops,
     and the active environment ($(something(Base.active_project(), "none"))) does not provide it.
     Add it in one of two ways:
       checkout of SparlectraWorkshops: julia tools/dev_env.jl writes the environment app_env/

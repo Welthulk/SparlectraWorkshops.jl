@@ -42,9 +42,9 @@ Five examples use SparlectraApp (service layer, Web UI, `run_sparlectra_api`):
 `powerflow/exp_programmatic_api.jl`, `powerflow/exp_powerflow_service.jl`,
 `powerflow/exp_current_iteration_start.jl`,
 `powerflow/qlimit_large_case_mode_comparison.jl` and
-`others/exp_diagnose_self_check.jl`. SparlectraApp is an optional dependency
-of this package (a weak dependency), and Julia does not load a weak
-dependency of the active project. Two ways to provide it:
+`others/exp_diagnose_self_check.jl`. SparlectraApp is no dependency of this
+package, so the environment of the package does not provide it. Two ways
+to provide it:
 
 - In a checkout, `julia tools/dev_env.jl` writes the environment `app_env/`
   with Sparlectra, SparlectraAdapters and SparlectraApp

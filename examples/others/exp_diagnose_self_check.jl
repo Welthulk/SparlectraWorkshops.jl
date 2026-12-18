@@ -19,7 +19,7 @@
 # how to run
 #
 #   run_fixed_reference_self_check and the diagnose.log report live in
-#   SparlectraApp, an optional dependency of SparlectraWorkshops. This
+#   SparlectraApp, which is no dependency of SparlectraWorkshops. This
 #   example needs an environment that provides it. In a checkout of
 #   SparlectraWorkshops, tools/dev_env.jl writes such an environment,
 #   app_env/ (SPARLECTRA_APP_PATH names the SparlectraApp checkout):

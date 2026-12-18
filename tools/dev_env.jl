@@ -20,10 +20,10 @@
 #            julia tools/dev_env.jl [--allow-version-mismatch]
 #            julia --project=. test/runtests.jl
 #          SPARLECTRA_PATH names the Sparlectra checkout (default: the
-#          folder Sparlectra next to this checkout). SparlectraApp is an
-#          optional dependency (a weak dependency in Project.toml): Julia
-#          does not load a weak dependency of the active project, so the
-#          script puts it into a second environment, app_env/ (ignored), with
+#          folder Sparlectra next to this checkout). SparlectraApp is no
+#          dependency of this package; a few examples use its service API,
+#          so the script puts it into a second environment, app_env/
+#          (ignored), with
 #          Sparlectra, SparlectraAdapters and SparlectraApp from the same
 #          checkouts. The examples that need SparlectraApp run there
 #          (`julia --project=app_env examples/...`), and the suite runners
@@ -56,6 +56,8 @@ using TOML
 const ROOT = normpath(joinpath(@__DIR__, ".."))
 const APP_ENV = joinpath(ROOT, "app_env")
 const DEV_NAMES = ("Sparlectra", "SparlectraAdapters", "SparlectraApp")
+# SparlectraApp is not in Project.toml; its UUID for the example environments
+const APP_UUID = "2e39659a-4f4c-4326-b34e-e3df865cea74"
 
 function checkout(var::String, defaults::Vector{String})::Union{Nothing,String}
   given = strip(get(ENV, var, ""))
@@ -108,7 +110,8 @@ end
 function write_target_env(target::String, sp::String, adapters::String, app::String)
   root = TOML.parsefile(joinpath(ROOT, "Project.toml"))
   deps = Dict{String,Any}(root["deps"])
-  merge!(deps, root["weakdeps"], root["extras"])
+  merge!(deps, root["extras"])
+  deps["SparlectraApp"] = APP_UUID
   deps["SparlectraWorkshops"] = root["uuid"]
   sources = Dict{String,Any}(
     "SparlectraWorkshops" => Dict("path" => ROOT),
@@ -168,12 +171,12 @@ function main(args::Vector{String})
   println("SparlectraApp from ", app, " into ", APP_ENV)
   mkpath(APP_ENV)
   # the environment of the examples that need SparlectraApp: the three
-  # packages with the compat entries of this package
+  # packages, with the compat entries this package has for them
   root = TOML.parsefile(joinpath(ROOT, "Project.toml"))
-  uuids = merge(root["deps"], root["weakdeps"])
+  uuids = merge(root["deps"], Dict("SparlectraApp" => APP_UUID))
   env_project = Dict{String,Any}(
     "deps" => Dict(n => uuids[n] for n in DEV_NAMES),
-    "compat" => Dict(n => root["compat"][n] for n in DEV_NAMES),
+    "compat" => Dict(n => root["compat"][n] for n in DEV_NAMES if haskey(root["compat"], n)),
   )
   open(io -> TOML.print(io, env_project), joinpath(APP_ENV, "Project.toml"), "w")
   develop_into(APP_ENV, [PackageSpec(path = sp), PackageSpec(path = adapters), PackageSpec(path = app)], collect(DEV_NAMES); relax = relax)

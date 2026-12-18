@@ -21,7 +21,7 @@ serial with identity checks). The **Suite** column names the runner
 unavailable). The test suite of the package (`test/runtests.jl`, the
 workshops gate) checks the runner infrastructure.
 
-Five examples need SparlectraApp, an optional dependency of the package:
+Five examples need SparlectraApp, which is no dependency of the package:
 `exp_programmatic_api.jl`, `exp_powerflow_service.jl`,
 `exp_current_iteration_start.jl`, `qlimit_large_case_mode_comparison.jl` and
 `exp_diagnose_self_check.jl`. They run in an environment that provides it:
