@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The workshop pages are part of the documentation of Sparlectra
+  (<https://welthulk.github.io/Sparlectra.jl/workshops/>); the documentation
+  of this package (`docs/make.jl`) is removed. The links between the
+  workshops point to the pages there.
+
 ## Version 2.0.0 - 2026-12-21
 
 First release of SparlectraWorkshops, with the version of the Sparlectra

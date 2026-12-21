@@ -4,7 +4,7 @@ EditURL = "../lit/workshop_apslf.jl"
 
 # APSLF in Sparlectra: series solver, convergence radius, hybrid start
 
-> **Level: Intermediate**, after the [basic tour](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_tour/). The theory of the analytic power-series load flow (APSLF) and the raw solver have their own workshop in [AnalyticLoadFlow.jl](https://github.com/Welthulk/AnalyticLoadFlow.jl); this chapter is the complement from the network side: the same solver used on a Sparlectra model, through the configuration, with the diagnostics a run reports.
+> **Level: Intermediate**, after the [basic tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour/). The theory of the analytic power-series load flow (APSLF) and the raw solver have their own workshop in [AnalyticLoadFlow.jl](https://github.com/Welthulk/AnalyticLoadFlow.jl); this chapter is the complement from the network side: the same solver used on a Sparlectra model, through the configuration, with the diagnostics a run reports.
 
 Newton-Raphson answers the power-flow equations by iterating from a
 start value. APSLF answers them without one: the bus voltages are
@@ -316,7 +316,7 @@ with a bus injection of 2 and -1 MVAr. AnalyticLoadFlow sees only the
 injection, which lies well inside the generator band; only the band
 shifted by the load clamps these two machines. A case with many machines
 near their limits can have more than one valid limit configuration (the
-Q-limit strategy question of the [control chapter](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_tour_control/));
+Q-limit strategy question of the [control chapter](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour_control/));
 when two solvers disagree on such a case, the run log's Q-limit block is
 where to look.
 
