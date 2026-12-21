@@ -1,6 +1,6 @@
 # Examples
 
-The example programs of Sparlectra, licensed under the Apache License 2.0
+The example programs of Sparlectra, licensed under the GNU Affero General Public License v3.0 or later
 (see `LICENSE` at the root of this repository). They run in the environment
 of this package, from the repository root:
 

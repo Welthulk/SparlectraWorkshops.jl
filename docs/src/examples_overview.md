@@ -1,7 +1,7 @@
 # Examples Overview
 
-The examples are part of SparlectraWorkshops and licensed under the Apache
-License 2.0. Runnable examples live under `examples/powerflow/`,
+The examples are part of SparlectraWorkshops and licensed under the GNU
+Affero General Public License v3.0 or later. Runnable examples live under `examples/powerflow/`,
 `examples/others/` (also the shared suite infrastructure),
 `examples/state_estimation/` and `examples/cgmes/`. They run in the
 environment of the package, from the repository root; in a checkout

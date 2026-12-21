@@ -9,8 +9,8 @@ warm-up files in `lit/warmup/`, the notebooks in `notebooks/` and the pages
 in `pages/` generated from the sources) is licensed under the GNU Affero
 General Public License as published by the Free Software Foundation, either
 version 3 of the License, or (at your option) any later version. The full
-text is in [LICENSE](LICENSE). The rest of the repository is licensed under
-the Apache License 2.0 (see the `LICENSE` file at its root).
+text is in [LICENSE](LICENSE). The rest of the repository is under the same licence (see the `LICENSE`
+file at its root).
 
 - `lit/workshop_*.jl`: the sources, one per workshop. Edit these.
 - `lit/warmup/workshop_*.jl`: the warm-up of each workshop, included by its

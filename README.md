@@ -74,14 +74,12 @@ a page of the [Sparlectra documentation](https://welthulk.github.io/Sparlectra.j
 
 ## Licences
 
-| Directory | Licence |
-|---|---|
-| `workshops/` (Literate sources, warm-up files, notebooks, generated pages) | GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later), see [workshops/LICENSE](workshops/LICENSE) |
-| everything else: `examples/`, `src/`, `test/`, `tools/`, `docs/` | Apache License 2.0, see [LICENSE](LICENSE) |
-
-The workshop sources carry the line
-`# SPDX-License-Identifier: AGPL-3.0-or-later`; the example programs and the
-other source files carry the Apache License header.
+The whole repository (workshops, examples, sources, tests, tools and
+documentation) is licensed under the GNU Affero General Public License v3.0
+or later (AGPL-3.0-or-later), see [LICENSE](LICENSE). Every source file
+carries the line `# SPDX-License-Identifier: AGPL-3.0-or-later`. Versions up
+to 2.0.0 licensed everything outside `workshops/` under the Apache License
+2.0.
 
 ## Installation
 
@@ -182,6 +180,6 @@ AI coding tools are used as an aid during development. Substantial parts of the 
 
 ## License
 
-The workshops (`workshops/`) are licensed under the GNU Affero General Public
-License v3.0 or later, see [workshops/LICENSE](workshops/LICENSE); everything
-else under the Apache License 2.0, see [LICENSE](LICENSE).
+GNU Affero General Public License v3.0 or later, see [LICENSE](LICENSE).
+Versions up to 2.0.0 licensed everything outside `workshops/` under the
+Apache License 2.0. Other licence terms are available on request.

@@ -1,6 +1,6 @@
 name = "SparlectraWorkshops"
 uuid = "251e2843-9113-4209-8501-aa56dd512565"
-version = "2.0.0"
+version = "2.0.1"
 authors = ["Udo Schmitz"]
 description = "Workshops and examples of Sparlectra: Literate workshops with their notebooks, the example programs and their suite runners"
 
