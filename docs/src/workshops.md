@@ -61,9 +61,9 @@ julia --project=docs docs/generate_notebooks.jl
 ```
 
 `julia docs/make.jl` builds this documentation with the pages; they run
-their code during the build. Until Sparlectra 2.0.0 and SparlectraAdapters
-are registered, `SPARLECTRA_PATH` names the Sparlectra checkout to take them
-from (see the header of `docs/make.jl`).
+their code during the build. Sparlectra and SparlectraAdapters come from the
+registry; `SPARLECTRA_PATH` names a Sparlectra checkout to take them from
+instead (see the header of `docs/make.jl`).
 
 `tools/workshop_uses_comments.jl` keeps the `## uses:` line and the guard of
 every code cell that takes a name from another cell; the test suite checks

@@ -24,11 +24,6 @@ own:
   examples, the workshop pages), its build `docs/make.jl` and the generator
   of the notebooks.
 
-> [!NOTE]
-> SparlectraWorkshops 2.0.0 requires Sparlectra 2.0.0, which is in
-> preparation. Until Sparlectra 2.0.0 and SparlectraAdapters 2.0.0 are
-> registered, the workshops cannot be installed from the registry.
-
 Dependencies: Sparlectra and SparlectraAdapters (the import and export
 formats). SparlectraApp is optional: five examples use it (see
 [examples/README.md](examples/README.md)).
