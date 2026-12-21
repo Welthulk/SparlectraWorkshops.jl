@@ -60,10 +60,11 @@ Edit the Literate.jl source in `workshops/lit/` and regenerate both with
 julia --project=docs docs/generate_notebooks.jl
 ```
 
-`julia docs/make.jl` builds this documentation with the pages; they run
-their code during the build. Sparlectra and SparlectraAdapters come from the
-registry; `SPARLECTRA_PATH` names a Sparlectra checkout to take them from
-instead (see the header of `docs/make.jl`).
+The pages, this overview, the examples overview and the changelog are part
+of the Sparlectra documentation: `docs/make.jl` of Sparlectra.jl takes them
+from a checkout of SparlectraWorkshops.jl next to its own
+(`SPARLECTRA_WORKSHOPS_PATH` names another one), and the workshop pages run
+their code during that build.
 
 `tools/workshop_uses_comments.jl` keeps the `## uses:` line and the guard of
 every code cell that takes a name from another cell; the test suite checks

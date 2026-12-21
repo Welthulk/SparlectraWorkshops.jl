@@ -20,13 +20,57 @@ own:
 - `test/`: the test suite, the workshops gate: every workshop runs top to
   bottom with its assertions, every notebook cell by cell, plus the
   installer and the suite runners.
-- `docs/`: the documentation (overview pages of the workshops and the
-  examples, the workshop pages), its build `docs/make.jl` and the generator
-  of the notebooks.
+- `docs/`: the overview pages of the workshops and the examples and the
+  changelog, which the Sparlectra documentation takes in together with the
+  workshop pages, and the generator of the notebooks.
 
 Dependencies: Sparlectra and SparlectraAdapters (the import and export
 formats). SparlectraApp is optional: five examples use it (see
 [examples/README.md](examples/README.md)).
+
+## The workshops
+
+Fourteen workshops as Jupyter notebooks, from a first network to state
+estimation, QSTS and APSLF. The Web UI installer of
+[SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl) has a
+workshop mode (`--workshops`): one command installs Julia (if missing),
+Sparlectra, SparlectraWorkshops, IJulia and the notebooks into
+`~/sparlectra-workshops` and starts Jupyter.
+
+Linux/macOS:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Welthulk/SparlectraApp.jl/main/tools/install_webui.sh | sh -s -- --workshops
+```
+
+Windows (PowerShell):
+
+```powershell
+iwr -useb https://raw.githubusercontent.com/Welthulk/SparlectraApp.jl/main/tools/install_webui.bat -OutFile install_webui.bat; .\install_webui.bat --workshops
+```
+
+The workshop mode downloads and runs
+[tools/install_workshops.jl](tools/install_workshops.jl) of this repository;
+its options and the start from a checkout:
+[Installing the workshops](#installing-the-workshops). Every workshop is also
+a page of the [Sparlectra documentation](https://welthulk.github.io/Sparlectra.jl/workshops/).
+
+| Workshop | Notebook | Page |
+|---|---|---|
+| **Tour, basic**: first network, model editing, Q-limits, slack types, OLTC and Q(U) control | [workshop_tour.ipynb](workshops/notebooks/workshop_tour.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour/) |
+| **Tour, advanced**: remote voltage control, HVDC link, state estimation, FACTS incl. UPFC, N-1, threaded sweeps | [workshop_tour_advanced.ipynb](workshops/notebooks/workshop_tour_advanced.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour_advanced/) |
+| **Transformer control**: parallel units, master/slave groups, CGMES RegulatingControl | [workshop_tour_control.ipynb](workshops/notebooks/workshop_tour_control.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour_control/) |
+| **Foreign formats**: CGMES (anatomy of a delivery, bus-branch and node-breaker import, SV validation, export round trip), PowSyBl IIDM compared with OpenLoadFlow | [workshop_tour_cgmes.ipynb](workshops/notebooks/workshop_tour_cgmes.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour_cgmes/) |
+| **Slack types and short circuit**: ideal, external grid, distributed slack, IEC 60909-0 currents | [workshop_slack_short_circuit.ipynb](workshops/notebooks/workshop_slack_short_circuit.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_slack_short_circuit/) |
+| **Distributed slack**: participation weights, normalization, fallback | [workshop_distributed_slack.ipynb](workshops/notebooks/workshop_distributed_slack.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_distributed_slack/) |
+| **Transformer taps**: OLTC, PST, X(α) characteristic, 3WT star equivalent | [workshop_transformers.ipynb](workshops/notebooks/workshop_transformers.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_transformers/) |
+| **FACTS flow control**: TCSC to UPFC | [workshop_series_compensation.ipynb](workshops/notebooks/workshop_series_compensation.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_series_compensation/) |
+| **Scenarios and N-1 screening** | [workshop_scenarios.ipynb](workshops/notebooks/workshop_scenarios.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_scenarios/) |
+| **QSTS**: a day on sp_case14, snapshot run and sequential run with tap and bank controllers | [workshop_qsts.ipynb](workshops/notebooks/workshop_qsts.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_qsts/) |
+| **State estimation**: measurement sets, observability, WLS, bad data | [workshop_state_estimation.ipynb](workshops/notebooks/workshop_state_estimation.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_state_estimation/) |
+| **SE bad data and parameter estimation**: normalized residuals, sequential elimination, robust estimation, shunt estimation | [workshop_se_diagnostics.ipynb](workshops/notebooks/workshop_se_diagnostics.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_se_diagnostics/) |
+| **SE taps, phasors and topology**: J and its degrees of freedom, tap estimation, PMU phasors, topology errors, islands | [workshop_se_taps.ipynb](workshops/notebooks/workshop_se_taps.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_se_taps/) |
+| **APSLF**: analytic power-series solver on a Sparlectra model, convergence radius as a loadability margin, hybrid start | [workshop_apslf.ipynb](workshops/notebooks/workshop_apslf.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_apslf/) |
 
 ## Licences
 
@@ -90,7 +134,9 @@ Details and the examples that need SparlectraApp:
 The notebooks run in Jupyter or VS Code, in a workshop folder that the
 installer sets up: a Julia environment with Sparlectra, SparlectraAdapters,
 SparlectraWorkshops and IJulia, a Jupyter kernel for it and copies of the
-notebooks. It needs Julia 1.12 or newer and runs without a project:
+notebooks. The workshop mode of the Web UI installer (see above) runs it;
+from a checkout it runs directly. It needs Julia 1.12 or newer and runs
+without a project:
 
 ```sh
 julia tools/install_workshops.jl
@@ -108,7 +154,7 @@ Running the installer again updates the packages and the notebooks; a
 notebook you changed is kept next to the new copy as
 `<name>.ipynb.<date>-<time>.bak`.
 
-The workshops and their notebooks: [docs/src/workshops.md](docs/src/workshops.md).
+How a workshop is edited and its notebook regenerated: [docs/src/workshops.md](docs/src/workshops.md).
 
 ## Tests
 
@@ -121,13 +167,12 @@ Profiles: `workshops`, `install`, `all` (default).
 
 ## Documentation
 
-The documentation of this package, with every workshop as a page:
-<https://welthulk.github.io/SparlectraWorkshops.jl/>. Its sources are
-[docs/src/](docs/src/) and [workshops/pages/](workshops/pages/);
-`julia docs/make.jl` builds it (the header of the script names the
-environment variable for a Sparlectra checkout). The documentation of
-Sparlectra, its adapters and its application:
-<https://welthulk.github.io/Sparlectra.jl/>.
+The workshops and the examples are part of the Sparlectra documentation, with
+every workshop as a page:
+<https://welthulk.github.io/Sparlectra.jl/workshops/>. Its sources in this
+repository are [docs/src/](docs/src/) and [workshops/pages/](workshops/pages/);
+`docs/make.jl` of Sparlectra.jl builds them with a checkout of this
+repository next to its own.
 
 ## Development and maintenance
 
