@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## Version 2.0.1 - 2026-12-21
 
 ### Changed
 
+- The whole repository is licensed under AGPL-3.0-or-later, including the
+  example programs; LICENSE and the SPDX headers of all files are updated.
 - The workshop pages are part of the documentation of Sparlectra
   (<https://welthulk.github.io/Sparlectra.jl/workshops/>); the documentation
   of this package (`docs/make.jl`) is removed. The links between the
