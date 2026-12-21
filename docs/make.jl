@@ -21,8 +21,8 @@
 #            julia docs/make.jl
 #          The script activates the docs environment itself. Sparlectra and
 #          SparlectraAdapters come from the registry; SPARLECTRA_PATH names a
-#          Sparlectra checkout to take both from instead (needed until they
-#          are registered): the docs environment is then copied to
+#          Sparlectra checkout to take both from instead: the docs
+#          environment is then copied to
 #          docs/sparlectra_env/ (ignored by Git) with the two packages as
 #          [sources] by path, and docs/Project.toml stays unchanged.
 

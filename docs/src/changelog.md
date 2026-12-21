@@ -1,6 +1,6 @@
 # Changelog
 
-## Version 2.0.0 - unreleased
+## Version 2.0.0 - 2026-12-21
 
 First release of SparlectraWorkshops, with the version of the Sparlectra
 release it belongs to.
