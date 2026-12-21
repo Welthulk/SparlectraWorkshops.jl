@@ -10,7 +10,7 @@
 
 # # Bad data and parameter estimation
 #
-# > **Level: Expert**, sequel to the [state-estimation basics notebook](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_state_estimation/); this chapter assumes you know what $J$, `dof`, and observability mean.
+# > **Level: Expert**, sequel to the [state-estimation basics notebook](https://welthulk.github.io/Sparlectra.jl/generated/workshop_state_estimation/); this chapter assumes you know what $J$, `dof`, and observability mean.
 #
 # The basics notebook ended with one number worth glancing at after every
 # run: $J/\mathrm{dof} \approx 1$ for healthy Gaussian noise. This chapter
