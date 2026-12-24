@@ -1,5 +1,18 @@
 # Changelog
 
+## Version 2.1.0 - 2026-12-24
+
+### Added
+
+- A workshop on switching: it opens line ends, couplers and breakers in code
+  and draws the network with its switches in the notebook.
+
+### Changed
+
+- The example `cgmes_retained_switches.jl` also opens the breaker through
+  the configuration key `cgmes_import.switch_positions`.
+- Needs Sparlectra 2.1 and SparlectraAdapters 2.1.
+
 ## Version 2.0.1 - 2026-12-21
 
 ### Changed
