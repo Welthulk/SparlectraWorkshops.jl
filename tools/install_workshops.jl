@@ -21,6 +21,7 @@ const REPO_URL = "https://github.com/Welthulk/Sparlectra.jl"
 const WORKSHOPS_URL = "https://github.com/Welthulk/SparlectraWorkshops.jl"
 # the format adapters, a package in a subdirectory of the Sparlectra repository
 const ADAPTERS_SUBDIR = "lib/SparlectraAdapters"
+const DIAGRAM_SUBDIR = "lib/SparlectraDiagram"
 # the notebooks in the SparlectraWorkshops package
 const NOTEBOOKS_SUBDIR = joinpath("workshops", "notebooks")
 # what the installer last wrote into the folder (notebook name => SHA-256),
@@ -121,7 +122,7 @@ function install_sparlectra(o)
     isfile(p) && (saved[p] = read(p, String))
   end
   try
-    for name in ("SparlectraWorkshops", "SparlectraAdapters", "Sparlectra")
+    for name in ("SparlectraDiagram", "SparlectraWorkshops", "SparlectraAdapters", "Sparlectra")
       haskey(Pkg.project().dependencies, name) && Pkg.rm(name)
     end
     # SparlectraAdapters lives in lib/SparlectraAdapters of the Sparlectra
@@ -147,6 +148,15 @@ function install_sparlectra(o)
     else
       println("Installing the registered SparlectraWorkshops release")
       Pkg.add("SparlectraWorkshops")
+    end
+    # draws the network in the switching workshop; every notebook runs
+    # without it
+    if o.path !== nothing && isfile(joinpath(o.path, DIAGRAM_SUBDIR, "Project.toml"))
+      Pkg.develop(PackageSpec(path = joinpath(o.path, DIAGRAM_SUBDIR)))
+    elseif o.rev !== nothing
+      Pkg.add(PackageSpec(url = o.url, rev = o.rev, subdir = DIAGRAM_SUBDIR))
+    elseif o.path === nothing
+      Pkg.add("SparlectraDiagram")
     end
   catch
     # not a handler: any failure (resolver, network, bad --rev) is rethrown

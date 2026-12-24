@@ -1,6 +1,6 @@
 name = "SparlectraWorkshops"
 uuid = "251e2843-9113-4209-8501-aa56dd512565"
-version = "2.0.1"
+version = "2.1.0"
 authors = ["Udo Schmitz"]
 description = "Workshops and examples of Sparlectra: Literate workshops with their notebooks, the example programs and their suite runners"
 
@@ -31,8 +31,8 @@ Printf = "1"
 Random = "1"
 SHA = "0.7, 1"
 SparseArrays = "1"
-Sparlectra = "~2.0.0"
-SparlectraAdapters = "~2.0.0"
+Sparlectra = "~2.1"
+SparlectraAdapters = "~2.1"
 Statistics = "1"
 TOML = "1"
 Test = "1"

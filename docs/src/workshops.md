@@ -1,6 +1,6 @@
 # Workshops
 
-Fourteen workshops, each a Literate.jl source in `workshops/lit/` with a
+Fifteen workshops, each a Literate.jl source in `workshops/lit/` with a
 warm-up file in `workshops/lit/warmup/`, from which the notebooks in
 `workshops/notebooks/` and the pages in `workshops/pages/` are generated. The
 workshops are licensed under the GNU Affero General Public License v3.0 or
@@ -44,6 +44,7 @@ use once.
 | [workshop_distributed_slack.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_distributed_slack.ipynb) | [page](generated/workshop_distributed_slack.md) | **Distributed slack**: participation weights, normalization, fallback |
 | [workshop_transformers.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_transformers.ipynb) | [page](generated/workshop_transformers.md) | **Transformer taps**: OLTC, PST, X(α) characteristic, 3WT star equivalent |
 | [workshop_series_compensation.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_series_compensation.ipynb) | [page](generated/workshop_series_compensation.md) | **FACTS flow control**: TCSC to UPFC |
+| [workshop_switching.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_switching.ipynb) | [page](generated/workshop_switching.md) | **Switching**: line ends, a busbar coupler, a part cut off, CGMES breakers, the network drawn with its switches |
 | [workshop_scenarios.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_scenarios.ipynb) | [page](generated/workshop_scenarios.md) | **Scenarios and N-1 screening** |
 | [workshop_qsts.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_qsts.ipynb) | [page](generated/workshop_qsts.md) | **QSTS**: a day on sp_case14, snapshot run and sequential run with tap and bank controllers |
 | [workshop_state_estimation.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_state_estimation.ipynb) | [page](generated/workshop_state_estimation.md) | **State estimation**: measurement sets, observability, WLS, bad data |

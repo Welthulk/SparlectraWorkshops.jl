@@ -108,6 +108,16 @@ function write_target_env(target::String, sp::String, adapters::String, app::Str
     "SparlectraAdapters" => Dict("path" => adapters),
     "SparlectraApp" => Dict("path" => app),
   )
+  # SparlectraBatch and SparlectraDiagram, when SparlectraApp depends on them
+  # (since 2.0.1), come from lib/ of the same Sparlectra checkout
+  app_deps = TOML.parsefile(joinpath(app, "Project.toml"))["deps"]
+  for name in ("SparlectraBatch", "SparlectraDiagram")
+    haskey(app_deps, name) || continue
+    path = joinpath(sp, "lib", name)
+    isfile(joinpath(path, "Project.toml")) || error("SparlectraApp depends on $(name), the checkout $(sp) has no lib/$(name)")
+    deps[name] = app_deps[name]
+    sources[name] = Dict("path" => path)
+  end
   mkpath(target)
   rm(joinpath(target, "Manifest.toml"); force = true)
   open(joinpath(target, "Project.toml"), "w") do io

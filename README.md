@@ -5,7 +5,7 @@ The workshops and the example collection of
 state estimation and short circuit framework in Julia, as a package of their
 own:
 
-- `workshops/`: fourteen workshops as Literate.jl sources
+- `workshops/`: fifteen workshops as Literate.jl sources
   (`workshops/lit/`), the Jupyter notebooks generated from them
   (`workshops/notebooks/`) and their documentation pages
   (`workshops/pages/`).
@@ -30,7 +30,7 @@ formats). SparlectraApp is optional: five examples use it (see
 
 ## The workshops
 
-Fourteen workshops as Jupyter notebooks, from a first network to state
+Fifteen workshops as Jupyter notebooks, from a first network to state
 estimation, QSTS and APSLF. The Web UI installer of
 [SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl) has a
 workshop mode (`--workshops`): one command installs Julia (if missing),
@@ -65,6 +65,7 @@ a page of the [Sparlectra documentation](https://welthulk.github.io/Sparlectra.j
 | **Distributed slack**: participation weights, normalization, fallback | [workshop_distributed_slack.ipynb](workshops/notebooks/workshop_distributed_slack.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_distributed_slack/) |
 | **Transformer taps**: OLTC, PST, X(α) characteristic, 3WT star equivalent | [workshop_transformers.ipynb](workshops/notebooks/workshop_transformers.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_transformers/) |
 | **FACTS flow control**: TCSC to UPFC | [workshop_series_compensation.ipynb](workshops/notebooks/workshop_series_compensation.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_series_compensation/) |
+| **Switching**: line ends, a busbar coupler, a part cut off, CGMES breakers, the network drawn with its switches | [workshop_switching.ipynb](workshops/notebooks/workshop_switching.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_switching/) |
 | **Scenarios and N-1 screening** | [workshop_scenarios.ipynb](workshops/notebooks/workshop_scenarios.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_scenarios/) |
 | **QSTS**: a day on sp_case14, snapshot run and sequential run with tap and bank controllers | [workshop_qsts.ipynb](workshops/notebooks/workshop_qsts.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_qsts/) |
 | **State estimation**: measurement sets, observability, WLS, bad data | [workshop_state_estimation.ipynb](workshops/notebooks/workshop_state_estimation.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_state_estimation/) |
@@ -131,7 +132,8 @@ Details and the examples that need SparlectraApp:
 
 The notebooks run in Jupyter or VS Code, in a workshop folder that the
 installer sets up: a Julia environment with Sparlectra, SparlectraAdapters,
-SparlectraWorkshops and IJulia, a Jupyter kernel for it and copies of the
+SparlectraWorkshops, SparlectraDiagram (the drawing in the switching
+workshop) and IJulia, a Jupyter kernel for it and copies of the
 notebooks. The workshop mode of the Web UI installer (see above) runs it;
 from a checkout it runs directly. It needs Julia 1.12 or newer and runs
 without a project:
