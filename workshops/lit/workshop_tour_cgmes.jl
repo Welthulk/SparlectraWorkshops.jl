@@ -58,7 +58,7 @@ minigrid_bd = joinpath(root, "MiniGrid", "NodeBreaker", "CGMES_v2.4.15_MiniGridT
 powsybl_dir = joinpath(pkgdir(SparlectraAdapters), "data", "powsybl")
 ## the solution OpenLoadFlow computed for that file, kept with the tests
 powsybl_reference = joinpath(pkgdir(SparlectraAdapters), "test", "fixtures", "powsybl", "micro_grid_be.powsybl", "reference_buses.csv")
-println("PowSyBl file: ", joinpath(powsybl_dir, "micro_grid_be.xiidm"))
+println("PowSyBl file: ", joinpath(powsybl_dir, "sp_micro_grid_be.xiidm"))
 
 ## compile every path the chapters use once; the warm-up code is in
 ## workshops/lit/warmup/workshop_tour_cgmes.jl of SparlectraWorkshops
@@ -234,7 +234,7 @@ println("largest |Vm| difference re-import against the original, buses sorted by
 
 ## uses: powsybl_dir (warm-up cell)
 using DelimitedFiles
-tables = SparlectraAdapters.read_iidm_tables(joinpath(powsybl_dir, "micro_grid_be.xiidm"))
+tables = SparlectraAdapters.read_iidm_tables(joinpath(powsybl_dir, "sp_micro_grid_be.xiidm"))
 println("IIDM ", tables.manifest["iidm_version"], ": ", length(tables.buses.id), " buses, ", length(tables.two_windings_transformers.id), " two-winding and ", length(tables.three_windings_transformers.id), " three-winding transformer(s), ", length(tables.dangling_lines.id), " dangling lines")
 
 # One of the two generators regulates a remote bus. `remote_regulation = :remote`

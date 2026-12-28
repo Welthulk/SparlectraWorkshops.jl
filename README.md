@@ -5,7 +5,7 @@ The workshops and the example collection of
 state estimation and short circuit framework in Julia, as a package of their
 own:
 
-- `workshops/`: fifteen workshops as Literate.jl sources
+- `workshops/`: sixteen workshops as Literate.jl sources
   (`workshops/lit/`), the Jupyter notebooks generated from them
   (`workshops/notebooks/`) and their documentation pages
   (`workshops/pages/`).
@@ -30,7 +30,7 @@ formats). SparlectraApp is optional: five examples use it (see
 
 ## The workshops
 
-Fifteen workshops as Jupyter notebooks, from a first network to state
+Sixteen workshops as Jupyter notebooks, from a first network to state
 estimation, QSTS and APSLF. The Web UI installer of
 [SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl) has a
 workshop mode (`--workshops`): one command installs Julia (if missing),
@@ -67,6 +67,7 @@ a page of the [Sparlectra documentation](https://welthulk.github.io/Sparlectra.j
 | **FACTS flow control**: TCSC to UPFC | [workshop_series_compensation.ipynb](workshops/notebooks/workshop_series_compensation.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_series_compensation/) |
 | **Switching**: line ends, a busbar coupler, a part cut off, CGMES breakers, the network drawn with its switches | [workshop_switching.ipynb](workshops/notebooks/workshop_switching.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_switching/) |
 | **Scenarios and N-1 screening** | [workshop_scenarios.ipynb](workshops/notebooks/workshop_scenarios.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_scenarios/) |
+| **Remedial actions**: one action after an outage, a list over a whole N-1, how much load, generation shifted between two units, actions in the case file | [workshop_remedial_actions.ipynb](workshops/notebooks/workshop_remedial_actions.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_remedial_actions/) |
 | **QSTS**: a day on sp_case14, snapshot run and sequential run with tap and bank controllers | [workshop_qsts.ipynb](workshops/notebooks/workshop_qsts.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_qsts/) |
 | **State estimation**: measurement sets, observability, WLS, bad data | [workshop_state_estimation.ipynb](workshops/notebooks/workshop_state_estimation.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_state_estimation/) |
 | **SE bad data and parameter estimation**: normalized residuals, sequential elimination, robust estimation, shunt estimation | [workshop_se_diagnostics.ipynb](workshops/notebooks/workshop_se_diagnostics.ipynb) | [page](https://welthulk.github.io/Sparlectra.jl/generated/workshop_se_diagnostics/) |

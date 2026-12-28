@@ -1,6 +1,6 @@
 # Workshops
 
-Fifteen workshops, each a Literate.jl source in `workshops/lit/` with a
+Sixteen workshops, each a Literate.jl source in `workshops/lit/` with a
 warm-up file in `workshops/lit/warmup/`, from which the notebooks in
 `workshops/notebooks/` and the pages in `workshops/pages/` are generated. The
 workshops are licensed under the GNU Affero General Public License v3.0 or
@@ -26,6 +26,9 @@ kernel, "Sparlectra workshops (<folder> <hash>)". Running the installer
 again updates the packages and the notebooks; a notebook you changed is kept
 next to the new copy as `<name>.ipynb.<date>-<time>.bak`.
 
+The Web UI of SparlectraApp does the same on its **Workshops** page and opens
+the notebooks in Jupyter.
+
 The first cell of each notebook checks that Sparlectra and
 SparlectraWorkshops are installed. The second cell, the warm-up, defines what
 the chapters share and includes the warm-up file of the workshop
@@ -46,6 +49,7 @@ use once.
 | [workshop_series_compensation.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_series_compensation.ipynb) | [page](generated/workshop_series_compensation.md) | **FACTS flow control**: TCSC to UPFC |
 | [workshop_switching.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_switching.ipynb) | [page](generated/workshop_switching.md) | **Switching**: line ends, a busbar coupler, a part cut off, CGMES breakers, the network drawn with its switches |
 | [workshop_scenarios.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_scenarios.ipynb) | [page](generated/workshop_scenarios.md) | **Scenarios and N-1 screening** |
+| [workshop_remedial_actions.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_remedial_actions.ipynb) | [page](generated/workshop_remedial_actions.md) | **Remedial actions**: one action after an outage, a list over a whole N-1, how much load, generation shifted between two units, actions in the case file |
 | [workshop_qsts.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_qsts.ipynb) | [page](generated/workshop_qsts.md) | **QSTS**: a day on sp_case14, snapshot run and sequential run with tap and bank controllers |
 | [workshop_state_estimation.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_state_estimation.ipynb) | [page](generated/workshop_state_estimation.md) | **State estimation**: measurement sets, observability, WLS, bad data |
 | [workshop_se_diagnostics.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_se_diagnostics.ipynb) | [page](generated/workshop_se_diagnostics.md) | **SE bad data and parameter estimation**: normalized residuals, sequential elimination, robust estimation, shunt estimation |

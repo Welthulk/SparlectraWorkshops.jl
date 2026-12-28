@@ -210,6 +210,10 @@ function main(args::Vector{String})
   println("Workshop folder: ", o.dir)
   Pkg.activate(o.dir)
 
+  # Pkg refreshes a registry at most once a day by itself; without this an
+  # update on the day of a release would keep the old version
+  released = (o.path === nothing && o.rev === nothing) || (o.workshops_path === nothing && o.workshops_rev === nothing)
+  released && Pkg.Registry.update()
   install_sparlectra(o)
   Pkg.add("IJulia")
   Pkg.precompile()

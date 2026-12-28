@@ -3,8 +3,8 @@
 
 # file: examples/others/exp_powsybl_iidm_import.jl
 # purpose: a PowSyBl IIDM file (.xiidm) imported in Julia, without Python:
-#          the shipped ieee14.xiidm through
-#          run_sparlectra as any other case file, then micro_grid_be.xiidm
+#          the shipped sp_ieee14.xiidm through
+#          run_sparlectra as any other case file, then sp_micro_grid_be.xiidm
 #          through the reader and the builder with the import report
 #          (node-breaker views, tap steps, a file state the reader drops),
 #          both solved and compared with the OpenLoadFlow reference the
@@ -48,10 +48,10 @@ end
 """
     main()
 
-Two shipped IIDM files, read in Julia. `ieee14.xiidm` goes through
+Two shipped IIDM files, read in Julia. `sp_ieee14.xiidm` goes through
 `run_sparlectra(casefile = ...)` like a MATPOWER case: the format is
 detected from the file's first bytes, the reader builds the tables, the
-builder the network. `micro_grid_be.xiidm` goes through the reader and
+builder the network. `sp_micro_grid_be.xiidm` goes through the reader and
 the builder by hand so the import report can be shown: the bus views of
 the CGMES-derived substations, the tap steps of the transformers, the
 remote voltage regulation as an outer-loop control, and the notice that
@@ -63,7 +63,7 @@ function main()
   print_example_banner("examples/others/exp_powsybl_iidm_import.jl", "PowSyBl IIDM files imported in Julia, no Python: ieee14 and micro_grid_be against the OpenLoadFlow reference")
 
   # 1. ieee14: the file as a case file
-  ieee14 = joinpath(POWSYBL_DIR, "ieee14.xiidm")
+  ieee14 = joinpath(POWSYBL_DIR, "sp_ieee14.xiidm")
   println("1. run_sparlectra on ", relpath(ieee14, pkgdir(SparlectraAdapters)))
   res = run_sparlectra(casefile = ieee14, config = olf_like_config())
   res.numerical_converged || error("ieee14 did not converge")
@@ -72,7 +72,7 @@ function main()
   println()
 
   # 2. micro_grid_be: reader, builder, report
-  micro = joinpath(POWSYBL_DIR, "micro_grid_be.xiidm")
+  micro = joinpath(POWSYBL_DIR, "sp_micro_grid_be.xiidm")
   println("2. read_iidm_tables + build_net_from_powsybl on ", relpath(micro, pkgdir(SparlectraAdapters)))
   tables = SparlectraAdapters.read_iidm_tables(micro)
   println("   IIDM version ", tables.manifest["iidm_version"], ", ", length(tables.buses.id), " bus-view buses, ", length(tables.bus_breaker_view_buses.id), " bus-breaker buses, ",

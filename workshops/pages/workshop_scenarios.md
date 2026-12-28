@@ -155,7 +155,7 @@ and covers the lost power in both scenarios.
 
 ## 7. N-2 pairs
 
-`generateBranchPairs` lists every pair of closed branches, 2701 on sp_case60. A
+`generateBranchPairs` lists every pair of closed branches, 2775 on sp_case60. A
 pair is harmful when it fails, cuts a bus off, overloads a branch or leaves the
 voltage band. Most harmful pairs contain a harmful single outage. We look for
 the others.
@@ -164,7 +164,7 @@ the others.
 # uses: c60 (warm-up cell)
 harmful(r) = !r.converged || (r.error !== nothing && occursin("island", r.error)) || !isempty(r.overloads) || !isempty(r.voltage_violations)
 singles = generateN1Branches(c60.net; names=c60.names)
-# the island reports of 2701 solves would fill the page; the runs are quiet
+# the island reports of 2775 solves would fill the page; the runs are quiet
 single_results = redirect_stdout(() -> runContingencies!(c60.net, singles; names=c60.names), devnull)
 single_harm = Dict(only(c.elements) => harmful(r) for (c, r) in zip(singles, single_results))
 pairs = generateBranchPairs(c60.net; names=c60.names)
@@ -180,7 +180,7 @@ end
 ````
 
 None of the six double circuits is among them, the other half of the ring takes
-the flow. The 133 are mostly voltage cases: each line alone lowers the same
+the flow. The 72 are mostly voltage cases: each line alone lowers the same
 buses a little, both together bring them below 0.9 pu. A known critical pair
 can be passed on its own as a `ContingencyCase` of kind `:pair`.
 

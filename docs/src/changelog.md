@@ -1,5 +1,27 @@
 # Changelog
 
+## Version 2.3.0 - 2026-12-28
+
+### Added
+
+- Workshop on remedial actions after an outage.
+- The Web UI of SparlectraApp sets the workshops up and opens them in Jupyter
+  (page **Workshops**).
+
+### Changed
+
+- The N-2 chapter of the scenarios workshop has the numbers of `sp_case60`
+  with its new line.
+- The examples follow the new names of the shipped IIDM networks and read the
+  Zeng case from the test data of Sparlectra.
+- Needs Sparlectra 2.3 and SparlectraAdapters 2.3.
+
+### Fixed
+
+- The chapter lists of the two tours ran together in Jupyter.
+- An update of the workshop folder on the day of a release kept the old version.
+- The tests run with Julia 1.14 and later.
+
 ## Version 2.2.0 - 2026-12-28
 
 ### Changed

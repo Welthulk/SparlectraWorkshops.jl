@@ -9,6 +9,7 @@ The second half of the workshop, after the
 You should be able to build a net and read a power-flow result.
 
 **Expert**
+
 1. Remote voltage control by a machine
 2. A steerable HVDC link
 3. State estimation
@@ -16,6 +17,7 @@ You should be able to build a net and read a power-flow result.
 5. N-1 contingency analysis
 
 **Beyond**
+
 6. Parallel sweeps on Julia threads
 
 ## Warm-up and shared helpers
