@@ -13,11 +13,11 @@ include(joinpath(@__DIR__, "..", "others", "example_header.jl"))
 """
     main()
 
-A lightly loaded feeder lifts the far bus above 1.1 p.u. An SVC at that bus
+A loaded feeder pulls the far bus down to 0.88 p.u. An SVC at that bus
 (`addShuntVoltageControl!`) moves its shunt susceptance within
 ±60 MVAr to hold 1.0 p.u. — the outer control loop measures, steps the
 susceptance via secant iteration, and re-solves. A second variant gets only
-±10 MVAr: the target is unreachable, the susceptance clamps at the inductive
+±10 MVAr: the target is unreachable, the susceptance clamps at the capacitive
 bound and the controller reports `at_limit` — the reactive output then
 follows V² through the Y-bus (the constant-B region of a real SVC), it does
 not pretend to hold a constant Q. The generic controllable-element view
@@ -33,7 +33,7 @@ function main()
       addBus!(net = svcnet, busName = bus, vn_kV = 110.0)
     end
     addProsumer!(net = svcnet, busName = "Slack", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.02, va_deg = 0.0, referencePri = "Slack")
-    addProsumer!(net = svcnet, busName = "Load", type = "ENERGYCONSUMER", p = -80.0, q = -30.0)
+    addProsumer!(net = svcnet, busName = "Load", type = "ENERGYCONSUMER", p = 80.0, q = 30.0)
     addPIModelACLine!(net = svcnet, fromBus = "Slack", toBus = "Mid", r_pu = 0.02, x_pu = 0.12, b_pu = 0.01, status = 1)
     addPIModelACLine!(net = svcnet, fromBus = "Mid", toBus = "Load", r_pu = 0.02, x_pu = 0.12, b_pu = 0.01, status = 1)
     return svcnet

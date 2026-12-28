@@ -14,13 +14,11 @@
 
 # # Switching: open and close lines, couplers and breakers
 #
-# > **Level: Intermediate**, builds on the basic tour.
+# > **Level: Intermediate**, after the basic tour.
 #
-# A switching action changes the topology of a network: a line end opens, a
-# busbar coupler closes, a breaker trips. This workshop does it in code, on
-# case files and on a CGMES delivery, and reads what it does to flows and
-# voltages. The last section draws the network with its switches; nothing
-# before it needs a drawing.
+# Open a line end, close a busbar coupler, trip a breaker, on case files and on a
+# CGMES delivery, and see what it does to flows and voltages. The last section
+# draws the network with its switches.
 
 #nb # ## Setup
 #nb # This notebook runs in the workshop folder that the installer sets up
@@ -35,14 +33,11 @@
 
 # ## Warm-up and the study case
 #
-# Julia compiles each function on first use. This cell loads the packages
-# and sets up what the chapters share, so any chapter can run on its own
-# after it. Its last line, `warmup()`, runs the paths of the chapters once.
+# Run this cell first. `warmup()` compiles everything once and takes a while.
 #
-# The study case is the shipped `sp_case14`, a 110 kV ring with a double
-# circuit between Ostheim and Neuwiese and two 20 kV networks below it. The
-# function `solved` builds the network with a list of switch positions and
-# runs the power flow.
+# The case is `sp_case14`, a 110 kV ring with a double circuit between Ostheim
+# and Neuwiese and two 20 kV networks below it. `solved` builds the network with
+# a list of switch positions and runs the power flow.
 
 using Sparlectra
 using Sparlectra.Batch: ScenarioIndex
@@ -72,11 +67,10 @@ warmup()
 
 # ## 1. The switches of a case file
 #
-# A Sparlectra Case Format file has no separate breaker objects. Each line
-# and transformer carries a status at both ends (`from_status` and
-# `to_status`), and each end is a switch. A bus link is a coupler with one
-# position. A switch is named by the id in the file: `26.from` and `26.to`
-# are the two ends of the branch with the id 26.
+# A Sparlectra Case Format file has no breaker objects. Each line and transformer
+# has a status at both ends (`from_status`, `to_status`), and each end is a
+# switch: `26.from` and `26.to` are the ends of the branch with the id 26. A bus
+# link is a coupler with one position.
 
 ## uses: case (warm-up cell)
 names = ScenarioIndex(case).name_by_id
@@ -108,20 +102,19 @@ end
 @assert round(branch(opened, "Ostheim_Neuwiese_2").fBranchFlow.pFlow; digits = 3) == 7.749  #src
 @assert opened.totalLosses[end][1] > base.totalLosses[end][1]               #src
 
-# The open circuit carries nothing. The second circuit takes over most of
-# its power, but not all: a part moves to the other way around the ring.
-# The losses rise.
+# The open circuit carries nothing. The second one takes over most of its power,
+# the rest goes the other way around the ring. The losses rise.
 #
-# The first circuit is still under voltage from Ostheim. The lines of this
-# case have no charging, so the open end draws no current; with a cable it
-# would draw its charging power. `exp_open_terminal_line.jl` in the examples
-# shows that. With `"26.from=open"` as well, the line is dead.
+# The first circuit is still under voltage from Ostheim. The lines of this case
+# have no charging, so the open end draws no current; a cable would draw its
+# charging power, see `exp_open_terminal_line.jl` in the examples. With
+# `"26.from=open"` as well, the line is dead.
 
 # ## 3. Switch in the model
 #
-# The same action without the configuration: a branch of the network has the
-# fields `from_status` and `to_status`. Set one and solve again. This is the
-# way for a program that switches many times and reads the case once.
+# The same without the configuration: set `from_status` or `to_status` of the
+# branch and solve again. Use this in a program that switches many times and
+# reads the case once.
 
 ## uses: branch, case, solve! (warm-up cell); opened (2. Open one end of a line)
 @isdefined(opened) || error("Run the section \"2. Open one end of a line\" first: it sets up opened.")
@@ -134,7 +127,7 @@ difference = maximum(abs(a._vm_pu - b._vm_pu) for (a, b) in zip(net.nodeVec, ope
 @assert difference < 1e-10                                                  #src
 
 # Closed again, the network is back where it was, within the tolerance of the
-# power flow: the second solve starts from the state of the first.
+# power flow:
 
 ## uses: solve! (warm-up cell); base (2. Open one end of a line); line, net (3. Switch in the model)
 @isdefined(base) || error("Run the section \"2. Open one end of a line\" first: it sets up base.")
@@ -147,9 +140,9 @@ difference = maximum(abs(a._vm_pu - b._vm_pu) for (a, b) in zip(net.nodeVec, bas
 
 # ## 4. A busbar coupler
 #
-# `sp_case60` has a station of two busbar sections joined by a coupler, a
-# bus link. `setNetLinkStatus!` operates it. Closed, both sections are one
-# point of the network; open, each keeps its own voltage.
+# `sp_case60` has a station with two busbar sections and a coupler, a bus link.
+# `setNetLinkStatus!` operates it. Closed, both sections have the same voltage;
+# open, each has its own.
 
 ## uses: data, solve! (warm-up cell)
 net60 = build_net(read_scf_json(joinpath(data, "sp_case60.scf.json")))
@@ -170,10 +163,9 @@ end
 
 # ## 5. A part of the network cut off
 #
-# Moorau supplies Hassel, Kleinau and Torfloh over a single 20 kV line.
-# Without it these buses are an island with loads and no generating unit,
-# and such an island has no solution. Sparlectra says so instead of
-# returning numbers:
+# Moorau supplies Hassel, Kleinau and Torfloh over a single 20 kV line. Without
+# it these buses have loads but no generating unit, so there is no solution.
+# Sparlectra gives an error:
 
 ## uses: case, solved (warm-up cell)
 message = try
@@ -222,10 +214,9 @@ println("closed again: ", changed, ", position now ", only(listSwitches(from_cgm
 
 # ## 7. Every line opened once
 #
-# With a function that takes a switch position, a study is a loop: open each
-# branch in turn and note the lowest voltage. For the outage study with
-# limits, ranking and reports there is the N-1 engine
-# ([Scenarios workshop](workshop_scenarios.md)); this is the plain version.
+# Open each branch in turn and note the lowest voltage. For a real outage study
+# with limits, ranking and reports use the N-1 engine
+# ([Scenarios workshop](https://welthulk.github.io/Sparlectra.jl/generated/workshop_scenarios/)).
 
 ## uses: case, solved (warm-up cell); names (1. The switches of a case file)
 @isdefined(names) || error("Run the section \"1. The switches of a case file\" first: it sets up names.")
@@ -250,16 +241,15 @@ end
 @assert sort([r.name for r in rows if r.lowest == 0.0]) == ["Hassel_Kleinau", "Moorau_110_20", "Moorau_Hassel"]  #src
 @assert only(r.note for r in rows if r.name == "Kleinau_Torfloh") == "without supply: Torfloh_20"  #src
 
-# A single bus cut off does not stop the run: it is marked as isolated and
-# left out, here Torfloh and Wehrden. Without their load the lowest
-# voltage of the rest rises, which is why the table names them.
+# A single bus cut off does not stop the run. It is marked as isolated and left
+# out, here Torfloh and Wehrden. Without their load the lowest voltage of the
+# rest rises.
 
 # ## 8. The network with its switches, drawn
 #
-# The case file carries a single-line diagram. `layout_with_branch_switches`
-# adds a switch at each branch end, filled when closed and hollow when open,
-# and SparlectraDiagram draws it. Without that package the cell says so and
-# draws nothing.
+# `layout_with_branch_switches` adds a switch at each branch end of the
+# single-line diagram, filled when closed and hollow when open. SparlectraDiagram
+# draws it. Without that package the cell says so and draws nothing.
 
 ## uses: case, solved (warm-up cell)
 ## a drawing that a notebook and the documentation show as a picture
@@ -279,8 +269,8 @@ else
 end
 drawing
 
-# In the Web UI the same diagram is live: switches are set by click, and
-# Recompute calculates all changes together.
+# In the Web UI you set the switches by click, and Recompute calculates all
+# changes together.
 
 # ## Exercises
 #

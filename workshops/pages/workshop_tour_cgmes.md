@@ -2,73 +2,30 @@
 EditURL = "../lit/workshop_tour_cgmes.jl"
 ```
 
-SPDX-License-Identifier: AGPL-3.0-or-later
-Copyright 2023-2026 Udo Schmitz
-
-file: workshops/lit/workshop_tour_cgmes.jl
-purpose: Literate.jl source of the foreign-formats tour: the network
-         formats of other tools that Sparlectra reads. CGMES (what an
-         ENTSO-E delivery is, reading and analyzing it, bus-branch and
-         node-breaker imports with and without a TP profile, #314, SV
-         validation, the export round trip) and PowSyBl IIDM (the same
-         network as pypowsybl wrote it, compared with OpenLoadFlow). Runs
-         on the official conformity test sets, fetched on demand, plus the
-         shipped PowSyBl file.
-
 # The Sparlectra workshop tour: foreign formats
 
-> **Level: Expert.** You should be comfortable importing and solving
-> networks (basic tour); no prior knowledge of the formats is assumed,
-> building that knowledge is the point of this tour.
+> **Level: Expert.** You should be able to import and solve networks (basic tour). You do not need to know the formats.
 
-Sparlectra has formats of its own: the Sparlectra Case Format (`.scf.json`,
-a power-grid-model dataset with a Sparlectra block), the plain
-power-grid-model JSON inside it, and MATPOWER, the lingua franca of the
-basic tour. Everything else is a FOREIGN format: the exchange format of
-another tool, with that tool's model of a network, its conventions and
-its blind spots. This tour takes two of them apart:
+This tour reads networks from two formats of other tools:
 
-- **CGMES** (Common Grid Model Exchange Standard), how European TSOs
-  exchange grid models: a DELIVERY of several RDF/XML files, each
-  carrying one PROFILE of the same network. Chapters 1 to 5 work on the
-  official ENTSO-E conformity test sets, downloaded on demand (about
-  22 MB, once).
-- **PowSyBl IIDM** (`.xiidm`), the XML network model of the LF Energy
-  grid framework, with node-breaker substations, tap changers and
-  limits; chapter 6 reads a file that pypowsybl wrote and compares the
-  result with OpenLoadFlow.
+- **CGMES** (Common Grid Model Exchange Standard), used by the European TSOs.
+  A delivery is a set of RDF/XML files, one per profile. Chapters 1 to 5 use
+  the ENTSO-E conformity test sets (about 22 MB, downloaded once).
+- **PowSyBl IIDM** (`.xiidm`), the XML network model of the LF Energy grid
+  framework. Chapter 6 reads one file.
 
-1. CGMES: anatomy of a delivery, profiles, and what a summary shows
-2. CGMES: when an import cannot work, the analysis report
-3. CGMES: bus-branch import, solve, and validation against the shipped state
-4. CGMES: node-breaker, with a TP profile and without one (the topology processor)
-5. CGMES: the export round trip
-6. PowSyBl IIDM: the same network as pypowsybl delivers it, compared
-   with OpenLoadFlow
+1. CGMES: what is in a delivery
+2. CGMES: when an import fails, the analysis report
+3. CGMES: bus-branch import, solve, comparison with the shipped state
+4. CGMES: node-breaker, with and without a TP profile
+5. CGMES: export and re-import
+6. PowSyBl IIDM: the same network, compared with OpenLoadFlow
 
 ## Warm-up and the test data
 
-Two data sources, one per format. The ENTSO-E conformity package
-bundles reference networks in several variants;
-`ensureCGMESTestConfigurations` downloads and extracts it once into a
-local cache and returns the extraction root (chapters 1 to 5). The
-PowSyBl file ships with SparlectraAdapters under `data/powsybl`
-(chapter 6), nothing to fetch.
-
-This cell defines what the chapters share (the `using` clause and all
-data paths: the conformity root with its download, the MicroGrid and
-MiniGrid deliveries, the PowSyBl file with its OpenLoadFlow reference),
-so any chapter can run on its own after it; a code cell
-that uses a name from another cell says so in a comment. Julia compiles
-each function on first use. The cell's last line, `warmup()`, runs every
-path the chapters exercise once, output discarded (the first power-flow
-solve on a two-bus net, the CGMES summary, analysis, import with and
-without TP, the result tables, the SV comparison and the export, the IIDM
-reader with its OpenLoadFlow-like run),
-so the timing of the MicroGrid solve in Chapter 3 is the solve, not the
-compiler; its code is in `workshops/lit/warmup/workshop_tour_cgmes.jl` of the
-package. How long the warm-up takes depends on the machine; every later cell then
-runs without compile pauses.
+Run this cell first, then any chapter. It downloads the ENTSO-E package once
+into a local cache; the IIDM file ships with SparlectraAdapters. `warmup()`
+compiles everything once and takes a while.
 
 ````@example workshop_tour_cgmes
 using Sparlectra
@@ -98,8 +55,8 @@ warmup()
 
 ## Chapter 1: anatomy of a delivery
 
-**Example 1.1: what is in the box.** MicroGrid BE is the Belgian half of
-a two-country reference model, as a sketch:
+**Example 1.1: what is in the box.** MicroGrid BE is the Belgian half of a
+two-country model:
 
 ```text
     NL area (boundary) ~~~~ X-nodes ~~~~ BE area (this delivery)
@@ -108,18 +65,15 @@ a two-country reference model, as a sketch:
                                           gens, loads, shunt, PST
 ```
 
-One delivery = one folder (or ZIP) of profile files. The important ones:
+A delivery is a folder or ZIP with these profiles:
 
-- **EQ** (equipment): what exists, lines, transformers, machines, their
-  physical parameters. The skeleton.
-- **SSH** (steady-state hypothesis): the operating point, set points,
-  switch states, in-service flags.
-- **TP** (topology): the sender's bus partition, `TopologicalNode`s and
-  which terminal sits on which node.
-- **SV** (state variables): the sender's solved state, voltages and
-  flows. Reference material, not input.
-- **Boundary set** (EQ_BD/TP_BD): the X-nodes where areas stitch
-  together; shipped separately so neighbors agree on the seam.
+- **EQ**: the equipment and its parameters.
+- **SSH**: the operating point, setpoints and switch states.
+- **TP**: the buses of the sender (`TopologicalNode`) and which terminal is on
+  which.
+- **SV**: the solved state of the sender. For comparison, not an input.
+- **Boundary set** (EQ_BD/TP_BD): the X-nodes between the areas, shipped
+  separately.
 
 `summarizeCGMES` reads a delivery without importing it:
 
@@ -129,18 +83,14 @@ s = summarizeCGMES(path = [microgrid_be, microgrid_bd])
 print(s)
 ````
 
-Reading aid (Example 1.1): the summary names the files with their
-profiles, the CGMES version, object counts per class, and the number of
-unresolved references (zero here, because the boundary set is part of
-the input). Nothing is mapped yet; this is the "what did I just
-receive" view.
+You get the files with their profiles, the CGMES version, the number of objects
+per class and the unresolved references. Here there are none, because the
+boundary set is included.
 
 ## Chapter 2: when an import cannot work
 
-**Example 2.1: the missing boundary set.** Deliveries reference objects
-they do not define, most prominently the boundary X-nodes. Import the BE
-files WITHOUT the boundary set and the import aborts; `analyzeCGMES`
-explains the gap in plain language instead of a bare error:
+**Example 2.1: the missing boundary set.** Without the boundary set the import
+aborts. `analyzeCGMES` says what is missing:
 
 ````@example workshop_tour_cgmes
 # uses: microgrid_be (warm-up cell)
@@ -148,18 +98,15 @@ explains the gap in plain language instead of a bare error:
 a_report = analyzeCGMES(path = microgrid_be)
 ````
 
-Reading aid (Example 2.1): the analysis lists the supplied models, the
-declared dependencies (`md:Model.DependentOn`), which of them are
-missing from the input, and a histogram of unresolved references. The
-missing boundary set is named BY MODEL ID: exactly the file to ask the
-sender for. The same report lands in `cgmes_import_report.md` when a
-Web UI or service import aborts.
+The report lists the models, their dependencies (`md:Model.DependentOn`), which
+of them are missing, and the unresolved references. The boundary set is named
+by its model ID, so you know which file to ask for. When an import in the Web
+UI aborts, the same report is in `cgmes_import_report.md`.
 
 ## Chapter 3: bus-branch import, solve, validate
 
-**Example 3.1: the working import.** With the boundary set the BE model
-(network of Example 1.1) imports into an ordinary `Net`; everything the
-other workshops do applies from here:
+**Example 3.1: the working import.** With the boundary set the network of
+Example 1.1 becomes an ordinary `Net`:
 
 ````@example workshop_tour_cgmes
 # uses: microgrid_bd, microgrid_be (warm-up cell)
@@ -170,9 +117,7 @@ etime = @elapsed ((ite, erg) = runpf!(net, 30, 1e-8, 0; islands_enabled = true))
 println("solved: status ", erg, " (0 = converged) in ", ite, " NR iterations")
 ````
 
-The classical result tables, exactly as in the basic tour:
-`calcNetLosses!` derives branch flows and losses from the converged
-voltages, `printACPFlowResults` prints bus voltages and branch flows.
+The result tables as in the basic tour:
 
 ````@example workshop_tour_cgmes
 # uses: etime, ite, net (Example 3.1)
@@ -181,9 +126,7 @@ calcNetLosses!(net)
 printACPFlowResults(net, etime, ite, 1e-8)
 ````
 
-The delivery also carries the sender's solved state (SV), which makes it
-its own reference: `compareWithSV` checks the re-solved voltages and
-flows against what the sender shipped:
+`compareWithSV` compares the solved voltages with the state the sender shipped:
 
 ````@example workshop_tour_cgmes
 # uses: res (Example 3.1)
@@ -194,17 +137,15 @@ println("  largest voltage magnitude difference |dVm| [pu]:   ", round(cmp.max_d
 println("  largest voltage angle difference |dVa| [deg]:      ", round(cmp.max_dva; sigdigits = 3))
 ````
 
-Reading aid (Example 3.1): agreement below 1e-4 pu (and about 1e-3 deg)
-means the model mapped faithfully, the remaining difference is solver tolerance and
-rounding in the shipped SV. A LARGE deviation would point at a mapping
-or data problem; the per-bus table in the comparison names where.
+The difference is below 1e-4 pu and about 1e-3 deg, which is solver tolerance
+and rounding in the SV file. If it is large, the table per bus in the
+comparison shows where.
 
 ## Chapter 4: node-breaker, with and without TP
 
-**Example 4.1: node-breaker with the shipped TP.** Node-breaker
-deliveries model every busbar, breaker, and disconnector explicitly;
-the bus partition is the result of aggregating connectivity across
-closed switches. Sketch of one MiniGrid substation:
+**Example 4.1: node-breaker with the shipped TP.** Node-breaker deliveries have
+every busbar, breaker and disconnector. The buses follow from the closed
+switches:
 
 ```text
    busbar A ═══╤═══════╤═══   every ─[/]─ is a breaker or
@@ -214,8 +155,7 @@ closed switches. Sketch of one MiniGrid substation:
                 line          directly to a busbar
 ```
 
-As long as the sender ships a TP profile, the importer simply consumes
-the sender's aggregation result:
+With a TP profile the importer takes the buses of the sender:
 
 ````@example workshop_tour_cgmes
 # uses: minigrid_bd, minigrid_nb (warm-up cell)
@@ -223,15 +163,11 @@ res_tp = importCGMES(path = [minigrid_nb, minigrid_bd], name = "minigrid_nb")
 println("with TP: ", length(res_tp.net.nodeVec), " buses, ", length(res_tp.net.branchVec), " branches")
 ````
 
-**Example 4.2: node-breaker WITHOUT a TP profile.** EMS and
-substation-level exports often ship EQ+SSH only, topology expressed as
-`ConnectivityNode`s plus switch states, and no topology processor ever
-ran. Since 0.9.16 Sparlectra derives the partition itself: connectivity
-nodes aggregate across closed switches (SSH `open` overriding EQ
-`normalOpen`, out-of-service counts as open), retained switches stay
-bus couplers, and the derived nodes feed the unchanged import pipeline.
-We simulate such a delivery by withholding the TP and SV files of
-Example 4.1's set:
+**Example 4.2: node-breaker WITHOUT a TP profile.** Exports from an EMS often
+have only EQ and SSH. Sparlectra then builds the buses itself. SSH `open` wins
+over EQ `normalOpen`, out of service counts as open, and retained switches stay
+bus couplers. To simulate this, the TP and SV files of Example 4.1 are left
+out:
 
 ````@example workshop_tour_cgmes
 # uses: minigrid_bd, minigrid_nb (warm-up cell); res_tp (Example 4.1)
@@ -256,25 +192,19 @@ println("both solve: status ", ea, " without TP, ", eb, " with TP (0 = converged
 println("largest |Vm| difference between the twins, buses sorted by Vm [pu]: ", maximum(abs.(va .- vb)))
 ````
 
-Reading aid (Example 4.2): the derived partition reproduces the
-sender's TP bus for bus (up to naming: derived buses take their busbar
-names), and the solved voltages agree to numerical precision. The
-processor announces itself in the import messages and runs ONLY when no
-usable TP is present; TP-carrying deliveries take the unchanged path of
-Example 4.1. One honest caveat from the conformity sweep: a TP that
-assigns terminals of ONE connectivity node to DIFFERENT topological
-nodes (FullGrid's completeness set does this on a load node) cannot be
-derived from the connectivity graph; the processor then produces the
-graph-consistent partition and the affected injections sit one bus
-apart.
+The buses are the same as in the TP profile, except for the names (they come
+from the busbars), and the voltages agree to numerical precision. The topology
+processor only runs without a usable TP and says so in the import messages.
+
+One limit: some deliveries put terminals of one connectivity node on different
+topological nodes (FullGrid does this at a load). That cannot be derived from
+the switches, so the injections there end up one bus apart.
 
 ## Chapter 5: the export round trip
 
-**Example 5.1: write it back out.** The imported network (Example 3.1)
-exports as a complete CGMES 2.4.15 delivery (EQ+TP+SSH+SV) with
-roundtrip-stable identities: mRIDs recorded on import are reused, so
-renaming nothing changes nothing. The re-import of the export solves to
-the same power flow:
+**Example 5.1: write it back out.** The network of Example 3.1 is written as
+CGMES 2.4.15 (EQ, TP, SSH, SV) and read again. The mRIDs of the import are
+kept.
 
 ````@example workshop_tour_cgmes
 # uses: net (Example 3.1)
@@ -290,31 +220,20 @@ println("re-import solves: status ", erg2, " (0 = converged)")
 println("largest |Vm| difference re-import against the original, buses sorted by Vm [pu]: ", round(maximum(abs.(vm1 .- vm2)); sigdigits = 3))
 ````
 
-Reading aid (Example 5.1): the export writes what the network IS, not
-what the original files said; the shipped SV of the export carries the
-CURRENT solved state, so a receiving tool starts from it. Details and
-the identity rules: [CGMES Export](https://welthulk.github.io/Sparlectra.jl/cgmes_export/).
+The SV file of the export has the present solved state, not the one of the
+original delivery. More in
+[CGMES Export](https://welthulk.github.io/Sparlectra.jl/cgmes_export/).
 
 ## Chapter 6: PowSyBl IIDM, the same network compared with OpenLoadFlow
 
-**What IIDM is.** PowSyBl, the LF Energy grid framework, imports CGMES
-too and keeps its networks in its own XML model, IIDM (`.xiidm`). Where
-CGMES spreads one network over profiles and RDF references, IIDM is one
-document: substations with voltage levels, each level either a
-bus-breaker topology (named buses) or a node-breaker topology (numbered
-nodes joined by switches and internal connections), and the equipment
-attached to buses or nodes; tap changers with their step tables,
-operational limits, HVDC links and dangling lines sit right on the
-elements. What pypowsybl resolves before it hands out tables (the bus
-views of a node-breaker substation, the current tap step, the reactive
-limits at the setpoint), Sparlectra's reader resolves in Julia, so the
-file needs no Python and no conversion.
+**What IIDM is.** One XML document with substations and voltage levels. A level
+has either named buses (bus-breaker) or numbered nodes joined by switches
+(node-breaker). Tap changers, limits, HVDC links and dangling lines are stored
+with the elements. The reader is written in Julia, so you need no Python and no
+conversion.
 
-**Example 6.1: an IIDM file.** The MicroGrid BE of this tour ships with
-Sparlectra in that form under `data/powsybl`, as pypowsybl wrote it.
-The test suite keeps the solution OpenLoadFlow (PowSyBl's load flow)
-computed for it, `reference_buses.csv`, so the import can be checked
-against an independent solver:
+**Example 6.1: an IIDM file.** The MicroGrid BE as pypowsybl wrote it. The
+OpenLoadFlow solution for it is in `reference_buses.csv` of the test suite.
 
 ````@example workshop_tour_cgmes
 # uses: powsybl_dir (warm-up cell)
@@ -323,10 +242,9 @@ tables = SparlectraAdapters.read_iidm_tables(joinpath(powsybl_dir, "micro_grid_b
 println("IIDM ", tables.manifest["iidm_version"], ": ", length(tables.buses.id), " buses, ", length(tables.two_windings_transformers.id), " two-winding and ", length(tables.three_windings_transformers.id), " three-winding transformer(s), ", length(tables.dangling_lines.id), " dangling lines")
 ````
 
-The generators of the MicroGrid regulate remote buses; OpenLoadFlow holds
-those buses at their targets, and `remote_regulation = :remote` attaches
-the same as outer-loop machine controls. The import report lists what
-was built, the slack decision and every notice:
+One of the two generators regulates a remote bus. `remote_regulation = :remote`
+attaches it as a machine control. The report lists what was built, the slack
+and all notices:
 
 ````@example workshop_tour_cgmes
 # uses: tables (Example 6.1)
@@ -335,17 +253,13 @@ pnet, preport = build_net_from_powsybl(tables, PowsyblAdapterOptions(remote_regu
 println(format_powsybl_report(preport))
 ````
 
-Reading aid (Example 6.1): the notice about the file's bus state is the
-reader being careful: the file was solved at other tap positions
-(`solvedTapPosition`) than the ones it carries as the current position,
-so that state belongs to another network and the import starts flat.
+The notice about the bus state: the file was solved at other tap positions
+(`solvedTapPosition`) than the ones it carries. Its state does not fit, so the
+import starts flat.
 
-**Example 6.2: the comparison.** OpenLoadFlow's defaults are: every
-synchronous component solved, the active-power mismatch shared over the
-generators in proportion to `max_p` (the importer carries that as
-participation factors), and reactive limits switched without
-hysteresis. The matching Sparlectra configuration, then the bus voltages
-against the reference file:
+**Example 6.2: the comparison.** OpenLoadFlow solves every synchronous
+component, shares the active mismatch in proportion to `max_p` and switches
+reactive limits without hysteresis. With the same settings here:
 
 ````@example workshop_tour_cgmes
 # uses: powsybl_reference (warm-up cell); pnet (Example 6.1)
@@ -368,25 +282,16 @@ end
 println("largest bus voltage difference |dV| against OpenLoadFlow over ", size(ref, 1), " buses [pu]: ", round(worst; sigdigits = 3))
 ````
 
-Reading aid (Example 6.2): two load-flow programs with different
-conventions (ratio at the from side against `rho` at side 1, the
-magnetizing admittance placement, the slack distribution) agree to a
-few 1e-9 pu once the conventions are mapped, which is what the PowSyBl
-import settled. The same comparison runs for any `.xiidm` of your own
-next to a reference written with pypowsybl; without one, the file alone
-imports just the same. Details: [PowSyBl Import](https://welthulk.github.io/Sparlectra.jl/powsybl_import/).
+The difference is a few 1e-9 pu. More, also on the different conventions, in
+[PowSyBl Import](https://welthulk.github.io/Sparlectra.jl/powsybl_import/).
 
 ## Where to go next
 
-- [PowSyBl Import](https://welthulk.github.io/Sparlectra.jl/powsybl_import/):
-  what the IIDM reader resolves, the conventions against OpenLoadFlow.
+- [PowSyBl Import](https://welthulk.github.io/Sparlectra.jl/powsybl_import/)
 - [CGMES Import](https://welthulk.github.io/Sparlectra.jl/cgmes_import/):
-  the mapping reference, config keys, placeholder guards, and the
-  topology processor.
-- [CGMES Export](https://welthulk.github.io/Sparlectra.jl/cgmes_export/):
-  profiles written, identity stability, provenance.
+  mapping, configuration keys, topology processor
+- [CGMES Export](https://welthulk.github.io/Sparlectra.jl/cgmes_export/)
 - [Workshop tour, basic](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour.ipynb)
-  and [advanced](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour_advanced.ipynb):
-  everything you can do with the imported network.
+  and [advanced](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour_advanced.ipynb)
 - [Feature Matrix](https://welthulk.github.io/Sparlectra.jl/feature_matrix/)
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## Version 2.2.0 - 2026-12-28
+
+### Changed
+
+- The workshop texts are about half as long.
+- An outage that cuts off a part with load only counts as solved; texts and
+  checks of the N-1 examples follow Sparlectra 2.2.
+- Needs Sparlectra 2.2 and SparlectraAdapters 2.2.
+
+### Fixed
+
+- Loads in the advanced and the control tour and in five control examples had
+  the wrong sign and fed in.
+
 ## Version 2.1.0 - 2026-12-24
 
 ### Added

@@ -71,7 +71,7 @@ function warmup()
     ## chapter 1: remote voltage control
     wr = build_rvc(-50.0, 50.0)
     runpf!(wr; config = wpf, verbose = 0)
-    addMachineVoltageControl!(wr; bus = "GenBus", target_bus = "Load", target_vm_pu = 1.05, deadband_vm_pu = 5e-4)
+    addMachineVoltageControl!(wr; bus = "GenBus", target_bus = "Load", target_vm_pu = 0.99, deadband_vm_pu = 5e-4)
     run_control!(wr; controllers = collect_outer_controllers(wr), pf_config = wpf, control_config = ControlConfig(max_outer_iterations = 15), verbose = 0)
     printMachineControllerSummary(stdout, wr)
     ## chapter 2: HVDC pair, grid-forming, droop, meshed

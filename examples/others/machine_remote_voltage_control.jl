@@ -23,7 +23,7 @@ function build_rvc_net(; qmin_mvar::Float64 = -50.0, qmax_mvar::Float64 = 50.0)
   addBus!(net = net, busName = "Load", vn_kV = 110.0)
   addProsumer!(net = net, busName = "Slack", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.02, va_deg = 0.0, referencePri = "Slack")
   addProsumer!(net = net, busName = "GenBus", type = "SYNCHRONOUSMACHINE", p = 30.0, q = 0.0, qMin = qmin_mvar, qMax = qmax_mvar)
-  addProsumer!(net = net, busName = "Load", type = "ENERGYCONSUMER", p = -70.0, q = -20.0)
+  addProsumer!(net = net, busName = "Load", type = "ENERGYCONSUMER", p = 70.0, q = 20.0)
   addPIModelACLine!(net = net, fromBus = "Slack", toBus = "GenBus", r_pu = 0.02, x_pu = 0.12, b_pu = 0.01, status = 1)
   addPIModelACLine!(net = net, fromBus = "GenBus", toBus = "Load", r_pu = 0.02, x_pu = 0.12, b_pu = 0.01, status = 1)
   return net
@@ -50,7 +50,7 @@ function main(args::AbstractVector{String} = ARGS)
   print_example_banner("examples/others/machine_remote_voltage_control.jl", "remote voltage control via machine reactive power (MachineVoltageControl + run_control!)")
 
   # Reachable target: the secant loop settles inside the deadband.
-  run_case(title = "reachable target", target_vm_pu = 1.05, qmin_mvar = -50.0, qmax_mvar = 50.0)
+  run_case(title = "reachable target", target_vm_pu = 0.99, qmin_mvar = -50.0, qmax_mvar = 50.0)
 
   # Unreachable target: with the reactive range cut to ±2 MVAr the controller
   # parks honestly at its limit instead of pretending convergence — the same

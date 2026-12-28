@@ -11,23 +11,16 @@
 
 # # Distributed slack: who covers the imbalance?
 #
-# > **Level: Advanced**, deepens the slack chapters of the basic tour.
+# > **Level: Advanced**, after the slack chapters of the basic tour.
 #
-# A classical power flow gives the entire active-power imbalance, every
-# megawatt of load not covered by scheduled generation, plus all network
-# losses, to ONE reference bus. Real interconnections do not work that way:
-# primary and secondary control spread the imbalance over many governors,
-# each contributing according to its participation factor. The distributed
-# slack in [Sparlectra.jl](https://github.com/Welthulk/Sparlectra.jl) takes
-# over that sharing as a steady-state rule (it does not model the control
-# itself, no droop and no dynamics): the imbalance $\lambda$ becomes an extra solver state, and
-# every participating generator picks up its share
-# $\Delta P_i = \alpha_i \, \lambda$ with $\sum_i \alpha_i = 1$.
+# A classical power flow gives the whole active imbalance and the losses to one
+# reference bus. With a distributed slack several generators share it:
+# $\Delta P_i = \alpha_i \, \lambda$ with $\sum_i \alpha_i = 1$, where the
+# imbalance $\lambda$ is an extra state of the solver. This is a steady-state
+# rule, not a model of the control.
 #
-# This notebook walks through the one question everything else hangs on:
-# WHERE do the weights $\alpha_i$ come from? You will run the same shortfall
-# case under every weight mode, watch the shares change, and see the honest
-# failure when no valid participant exists.
+# The weights $\alpha_i$ can come from different data. This notebook runs the same
+# case with each of them.
 
 #nb # ## Setup
 #nb # This notebook runs in the workshop folder that the installer sets up
@@ -42,25 +35,12 @@
 
 # ## Warm-up and shared helpers
 #
-# Julia compiles each function on first use. This cell defines what the
-# chapters share (the `using` clause, the study case with its `case_path`,
-# and the helpers `load_case`, `print_beyond_schedule` and
-# `print_participation`), so any chapter can run on its own after it; a
-# code cell that uses a name from another cell says so in a comment. Its
-# last line, `warmup()`, runs every solver path the chapters use once
-# (classical single slack and every distributed-slack weight mode) on the
-# study case itself, so nothing stalls mid-notebook; its code is in
-# `workshops/lit/warmup/workshop_distributed_slack.jl` of the package. How long
-# the warm-up takes depends on the machine; every later cell then runs without compile
-# pauses.
+# Run this cell first, then any chapter. `warmup()` compiles everything once and
+# takes a while.
 #
-# The cell writes the study case as a MATPOWER file: a four-bus ring, drawn as a diagram
-# in the study-case section below, with a DELIBERATE
-# 20 MW shortfall (70 MW load, only 50 MW scheduled PV generation), so
-# somebody must visibly cover the gap. The 21st generator column is the
-# MATPOWER participation factor APF: 0.75 for G2 and 0.25 for G3,
-# deliberately DIFFERENT from their 30:20 schedule ratio, so the weight
-# modes below give visibly different shares.
+# The case is a MATPOWER file with 70 MW of load and 50 MW of scheduled
+# generation. The 21st generator column is the participation factor APF, 0.75 for
+# G2 and 0.25 for G3. The schedule is 30:20, so the modes give different shares.
 
 using Sparlectra
 using SparlectraAdapters   # the MATPOWER, CGMES and PowSyBl formats (a package of its own since Sparlectra 2.0.0)
@@ -147,15 +127,12 @@ warmup()
 #  load 70 MW               G3 (PV, Pg 20 MW, APF 0.25)
 # ```
 #
-# Scheduled PV generation covers 50 of the 70 MW; the remaining 20 MW plus
-# the network losses are the imbalance $\lambda$ someone has to deliver.
+# The missing 20 MW plus the losses are the imbalance $\lambda$.
 #
 # ## Chapter 1: the classical single slack
 #
-# **Example 1: the classical single slack.** Without distributed slack,
-# the answer is brutal: the REF bus alone
-# absorbs everything. The PV buses deliver exactly their schedule, to the
-# kilowatt, no matter how large the gap is.
+# **Example 1: the classical single slack.** The PV buses deliver their schedule,
+# the slack everything else.
 
 ## uses: load_case, print_beyond_schedule (warm-up cell)
 net = load_case()
@@ -163,21 +140,13 @@ runpf!(net, 30, 1e-8, 0)
 println("classical single slack:")
 print_beyond_schedule(net)
 
-# Reading aid (Example 1): G1 delivers the 20 MW shortfall plus all
-# losses. On a small
-# demo that is harmless; on a real interconnection it concentrates hundreds
-# of MW on one arbitrary bus, distorts the flows around it, and tells you
-# nothing about how the fleet would actually respond.
+# G1 delivers 20 MW plus the losses. In a large network that can be hundreds of
+# MW at one bus, and the flows around it are wrong.
 #
 # ## Chapter 2: pg_weighted, share by schedule (the default)
 #
-# **Example 2: share by schedule.**
-# `distributed_slack_enabled = true` turns the imbalance into a solver
-# state. The weights come from `p_mode`. The default `:pg_weighted` uses
-# the SCHEDULED Pg of every generator-type prosumer at a REF or PV bus:
-# G2 with 30 MW and G3 with 20 MW get raw weights 30 and 20, normalized to
-# $\alpha = 0.6 / 0.4$. Big units take proportionally more, the classical
-# "participation by size".
+# **Example 2: share by schedule.** `:pg_weighted` takes the scheduled Pg of the
+# generators at REF and PV buses, here 30 and 20, so $\alpha = 0.6 / 0.4$.
 
 ## uses: load_case, print_beyond_schedule, print_participation (warm-up cell)
 net = load_case()
@@ -188,13 +157,10 @@ print_beyond_schedule(net)
 
 # ## Chapter 3: imported, share by declared participation factors
 #
-# **Example 3: share by declared participation factors.**
-# Grid data often DECLARES the participation: MATPOWER carries it in the
-# optional `APF` generator column, CGMES in `normalPF`. Sparlectra imports
-# both into `ProSumer.participationFactor`, and `p_mode = :imported` uses
-# them as raw weights. Our case declares 0.75 / 0.25, deliberately NOT the
-# 30:20 schedule ratio, and the shares follow the declaration, not the
-# schedule:
+# **Example 3: share by declared participation factors.** MATPOWER has them in
+# the column `APF`, CGMES in `normalPF`. Both are imported into
+# `ProSumer.participationFactor`, and `:imported` uses them. The shares are 0.75
+# and 0.25:
 
 ## uses: load_case, print_beyond_schedule, print_participation (warm-up cell)
 net = load_case()
@@ -205,18 +171,11 @@ print_beyond_schedule(net)
 
 # ## Chapter 4: headroom_weighted, share by free capacity
 #
-# **Example 4: share by free capacity.**
-# `:headroom_weighted` uses `max(maxP - Pg, 0)`: whoever has the most
-# UNUSED capacity takes the most. Two things change against the earlier
-# modes (Examples 2 and 3). First, the REFERENCE generator joins the
-# pool: candidates are the generators at REF or PV buses, and under
-# pg_weighted (Example 2, Pg = 0) and imported (Example 3, no APF) the
-# slack unit was dropped as invalid, but its
-# headroom of 250 MW is a perfectly valid weight. The raw weights are
-# therefore 250 : 70 : 80. Second, note the reversal among the PV units:
-# G3, the SMALLER unit, now takes more than G2, because 100 - 20 leaves
-# more reserve than 100 - 30. There is also `:pmax_weighted` (share by
-# installed size) for markets that contract by capacity.
+# **Example 4: share by free capacity.** `:headroom_weighted` uses
+# `max(maxP - Pg, 0)`, here 250 : 70 : 80. The slack generator takes part too. In
+# Examples 2 and 3 it was dropped, because its Pg is 0 and it has no APF. G3 now
+# takes more than G2, since it has more reserve. `:pmax_weighted` shares by
+# installed size.
 
 ## uses: load_case, print_beyond_schedule, print_participation (warm-up cell)
 net = load_case()
@@ -227,11 +186,9 @@ print_beyond_schedule(net)
 
 # ## Chapter 5: explicit, you decide
 #
-# **Example 5: explicit weights.**
-# `p_mode = :explicit` takes the weights from a table you pass in (config
-# key `power_flow.distributed_slack.weights`, or the keyword below), keyed
-# by bus name or bus index. Weights need not sum to one; normalization is
-# automatic. Here bus 2 gets everything:
+# **Example 5: explicit weights.** `:explicit` takes a table with bus names or
+# indices (`power_flow.distributed_slack.weights` or the keyword below). The
+# weights need not sum to one. Here bus 2 gets everything:
 
 ## uses: load_case, print_beyond_schedule, print_participation (warm-up cell)
 net = load_case()
@@ -242,30 +199,22 @@ print_beyond_schedule(net)
 
 # ## The rules behind the weights, in one place
 #
-# Whatever the mode, the same pipeline runs per synchronous island:
+# For each synchronous island:
 #
-# - Candidates are the generator-type prosumers at the island's REF or PV
-#   buses. Fixed PQ injections (HVDC converter stand-ins, boundary
-#   equivalents) never participate; the bus-type gate excludes them.
-# - Invalid candidates are dropped, not guessed: a weight that is missing,
-#   zero, negative, NaN, or Inf removes the unit from the pool (with a
-#   debug log and a drop counter in the result metadata).
-# - The surviving raw weights are normalized to $\sum \alpha = 1$ and
-#   aggregated per bus; the solver then adds one state $\lambda$ and every
-#   participant moves by $\alpha_i \lambda$. With
-#   `distributed_slack_respect_p_limits = true` (default) a participant
-#   whose corrected output leaves its P limits gives one warning and is
-#   counted (`distributed_slack_p_limit_violations`); it is not clamped and
-#   nothing is redistributed, so check the unit limits in the results.
+# - Only generators at REF or PV buses take part. Fixed PQ injections (HVDC
+#   stand-ins, boundary equivalents) do not.
+# - A generator with a missing, zero, negative, NaN or Inf weight is dropped. The
+#   result counts the dropped ones.
+# - With `distributed_slack_respect_p_limits = true` (default) a generator
+#   outside its P limits gives a warning and is counted
+#   (`distributed_slack_p_limit_violations`). It is not clamped and nothing is
+#   redistributed, so check the limits in the results.
 #
-# ## The honest failure: no valid participant
+# ## No valid participant
 #
-# **Example 6: the honest failure.** What if the declared data is missing?
-# `:imported` (Example 3) on a case WITHOUT any
-# APF column drops every candidate. The default
-# `distributed_slack_fallback = :error` refuses to guess and throws an
-# actionable error; `fallback = :ref_only` warns and solves classically
-# instead, so batch runs survive a case with missing declarations:
+# **Example 6: no valid participant.** `:imported` on a case without APF drops
+# every generator. By default (`distributed_slack_fallback = :error`) that is an
+# error. With `:ref_only` the solver warns and uses the single slack:
 
 ## uses: load_case, print_beyond_schedule (warm-up cell)
 no_apf = load_case()
@@ -276,22 +225,15 @@ runpf!(no_apf, 30, 1e-8, 0; distributed_slack_enabled = true, distributed_slack_
 println("fallback ref_only: solved classically, the slack absorbs everything again")
 print_beyond_schedule(no_apf)
 
-# Reading aid (Example 6): with `:error` (the default) the message names the island,
-# the mode, and the number of dropped candidates, and points at
-# `fallback=ref_only`; nothing silently degrades to a single slack.
+# The error message names the island, the mode and the number of dropped
+# generators.
 #
-# One configuration note for `run_sparlectra`/YAML users: the same switches
-# live under `power_flow.distributed_slack.*` (`enabled`, `p_mode`,
-# `fallback`, `weights`, `respect_p_limits`). Distributed slack and the
-# non-ideal external-grid source are mutually exclusive by validation:
-# both answer "who covers the imbalance", so you enable at most one.
+# In a configuration file the settings are under `power_flow.distributed_slack.*`
+# (`enabled`, `p_mode`, `fallback`, `weights`, `respect_p_limits`). Distributed
+# slack and the non-ideal external-grid source cannot be used together.
 #
 # ## Where to go next
 #
-# - [Slack types and short circuit](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_slack_short_circuit.ipynb):
-#   ideal slack vs. external-grid source vs. distributed slack on one
-#   8-bus network.
-# - [Solver documentation](https://welthulk.github.io/Sparlectra.jl/solver/):
-#   the rectangular Newton-Raphson formulation the extra state plugs into.
-# - [Workshop tour](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour.ipynb):
-#   all workshop examples in one notebook.
+# - [Slack types and short circuit](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_slack_short_circuit.ipynb)
+# - [Solver documentation](https://welthulk.github.io/Sparlectra.jl/solver/)
+# - [Workshop tour](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour.ipynb)

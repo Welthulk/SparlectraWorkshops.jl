@@ -10,28 +10,14 @@
 
 # # Bad data and parameter estimation
 #
-# > **Level: Expert**, sequel to the [state-estimation basics notebook](https://welthulk.github.io/Sparlectra.jl/generated/workshop_state_estimation/); this chapter assumes you know what $J$, `dof`, and observability mean.
+# > **Level: Expert**, after the [state-estimation basics notebook](https://welthulk.github.io/Sparlectra.jl/generated/workshop_state_estimation/). You should know $J$, `dof` and observability.
 #
-# The basics notebook ended with one number worth glancing at after every
-# run: $J/\mathrm{dof} \approx 1$ for healthy Gaussian noise. This chapter
-# is about the days when that number is NOT close to one. Real telemetry
-# contains gross errors: a stuck transducer, a sign flip in a RTU mapping,
-# a CT ratio entered wrong. The estimator then faces three questions, in
-# exactly this order:
+# With healthy data $J/\mathrm{dof}$ is about 1. Real telemetry has gross
+# errors: a stuck transducer, a wrong sign, a wrong CT ratio. This notebook
+# detects them, finds the bad measurement and removes it or gives it less weight.
+# The last example estimates the susceptance of a shunt reactor.
 #
-# 1. **Detection**: is something wrong at all? (the $J$ band test)
-# 2. **Localization**: WHICH measurement is wrong? (normalized residuals
-#    and the localizability measure $w_{ii}$)
-# 3. **Treatment**: remove it (sequential elimination) or ride through it
-#    (robust weight modification)?
-#
-# After the bad-data arc, the same machinery bends to a different purpose:
-# estimating a MODEL PARAMETER (a shunt reactor's susceptance) as an extra
-# state, which turns the estimator into a parameter-correction tool.
-#
-# The study network is the 7-bus workshop ring from the basics chapter
-# (B1 carries the grid connection, the diagonals are the cross-ties B2-B5
-# and B3-B6):
+# The network is the 7-bus ring of the basics notebook:
 #
 # ```text
 #  (slack)
@@ -56,22 +42,8 @@
 
 # ## Warm-up
 #
-# Julia compiles each function on first use. This cell loads the packages.
-# `Random` (standard library) seeds the synthetic measurement noise so
-# every run of this notebook produces the same numbers; `Printf` (standard
-# library) aligns the printed values. The notebook needs
-# no helper functions; every chapter works on the study network of the
-# next section, so after this cell and that one any chapter can run on
-# its own. A code cell that uses a name from another cell says so in a
-# comment. Its last line, `warmup()`, runs every path the notebook
-# exercises once on tiny throwaway networks (the power flow, synthetic
-# measurements, the diagnostics report, the elimination loop, the plain
-# and robust estimator, the observability check with a current
-# measurement, and the shunt parameter estimation), so the real study
-# runs at full speed; its code is in
-# `workshops/lit/warmup/workshop_se_diagnostics.jl` of the package. How long
-# the warm-up takes depends on the machine; every later cell then runs without compile
-# pauses.
+# Run this cell and the next one first, then any chapter. `warmup()` compiles
+# everything once and takes a while.
 
 using Sparlectra
 using Random
@@ -85,11 +57,8 @@ warmup()
 
 # ## The study network and a healthy measurement set
 #
-# Same ring as in the basics chapter: seven 110 kV buses, ring plus two
-# chords, an external network injection at `B1` as slack, a generator at
-# `B3`, loads elsewhere. The solved power flow plays the role of the (in
-# reality unknown) true state; the measurement set is derived from it with
-# seeded Gaussian noise of exactly the declared standard deviations.
+# The solved power flow is the true state. The measurements are taken from it
+# with seeded Gaussian noise of the declared standard deviations.
 
 net = Net(name = "workshop_se_diag_7bus", baseMVA = 100.0)
 
@@ -144,25 +113,18 @@ println("measurement set from the true state: ", length(net.measurements), " row
 # ## Detection: the band test on a healthy set
 #
 # **Example 1: what healthy looks like.** `validate_measurements` runs the
-# estimator and returns a machine-readable diagnostics report. The
-# detection layer is the $J$ band test: under the assumed noise model,
-# $J(\hat{x})$ is approximately chi-square distributed with
-# $\nu = \mathrm{dof}$ degrees of freedom. Instead of comparing $J$ to
-# $\nu \pm 3\sqrt{2\nu}$ directly (the raw chi-square is skewed for small
-# $\nu$, so a symmetric band is dishonest exactly when you need it most),
-# Sparlectra applies the **Wilson-Hilferty transformation**: the cube root
-# $(J/\nu)^{1/3}$ is very close to normally distributed even for small
-# $\nu$, and
+# estimator and returns a report. $J(\hat{x})$ is approximately chi-square
+# distributed with $\nu = \mathrm{dof}$. That distribution is skewed for small
+# $\nu$, so Sparlectra uses the Wilson-Hilferty transformation, which is close
+# to normal:
 #
 # ```math
 # z_{WH} = \frac{(J/\nu)^{1/3} - \left(1 - \frac{2}{9\nu}\right)}{\sqrt{\frac{2}{9\nu}}}
 # ```
 #
-# is the honest z-score. The verdict carries a reason: `:high` means bad
-# data or a wrong model, `:low` means the residuals are SMALLER than the
-# declared sigmas promise (overly pessimistic sigmas, or a synthetic
-# noise-free set), and `small_redundancy` flags verdicts on thin evidence
-# ($\nu < 30$).
+# The reason `:high` means bad data or a wrong model. `:low` means the residuals
+# are smaller than the sigmas suggest. `small_redundancy` marks results with
+# $\nu < 30$.
 
 ## uses: net (The study network and a healthy measurement set)
 @isdefined(net) || error("Run the section \"The study network and a healthy measurement set\" first: it sets up net.")
@@ -176,14 +138,11 @@ println("  global consistency:                    ", rep.global_consistency)
 @printf("  z_wh [-] (in band: |z_wh| <= 3):       %.3f   reason = %s\n", rep.objective.z_wh, rep.objective.reason)
 println("  suspicious measurements (|r_N| >= 3):  ", length(rep.suspicious_measurements))
 
-# Reading aid (Example 1): $J/\mathrm{dof}$ near one, $|z_{WH}| \le 3$, no
-# suspicious rows: the declared sigmas and the observed scatter agree.
-# One implementation note for large systems: the report also carries
-# `omega_path`, which says how the residual covariance diagonal was
-# computed. On this small network it reads `:dense`; above
-# `state_estimation.takahashi_min_states` states (default 200) the
-# diagnostics switch to a sparse Takahashi selected inverse, same numbers,
-# a fraction of the cost.
+# The ratio $J/\mathrm{dof}$ is near 1, $|z_{WH}| \le 3$ and no row is suspicious.
+#
+# `omega_path` says how the residual covariance was computed. Above
+# `state_estimation.takahashi_min_states` states (default 200) the diagnostics
+# use a sparse Takahashi inverse, which is cheaper and gives the same numbers.
 
 ## uses: rep (Example 1)
 @isdefined(rep) || error("Run Example 1 first: it sets up rep.")
@@ -191,32 +150,21 @@ println("omega_path: ", rep.omega_path)
 
 # ## Localization: normalized residuals and w_ii
 #
-# **Example 2: one gross error, and the arithmetic that finds it.** We
-# corrupt a single active-power flow measurement by +25 MW, about 36 times
-# its declared sigma of 0.7 MW: the classic stuck-value error. Raw
-# residuals do NOT point at the culprit, because the WLS fit SPREADS the
-# error over its neighborhood: the estimator bends the state a little, so
-# neighboring measurements pick up part of the misfit. Two quantities undo
-# that spreading:
-#
-# The **normalized residual** divides each residual by what a healthy
-# residual at that position would scatter,
+# **Example 2: one gross error.** One active-power flow gets +25 MW, about 36
+# times its sigma of 0.7 MW. The raw residuals do not show which row is wrong,
+# because the fit spreads the error over the neighbors. The **normalized
+# residual** divides by the scatter expected at that row:
 #
 # ```math
 # r_i^N = \frac{r_i}{\sqrt{\Omega_{ii}}}, \qquad \Omega = \mathrm{diag}(W)^{-1} - H G^{-1} H^{\top}
 # ```
 #
-# and the largest $|r^N|$ is the classical prime suspect (the
-# largest-normalized-residual test).
+# The row with the largest $|r^N|$ is the first suspect.
 #
-# The **residual sensitivity** $w_{ii} = \Omega_{ii} \, w_i \in [0, 1]$
-# answers a subtler question: how much of an error in measurement $i$
-# shows up in measurement $i$'s OWN residual? At $w_{ii} = 0$ the row is
-# critical (its residual is blind, the basics chapter's $S_{ii} = 0$), at
-# $w_{ii} = 1$ the error lands fully in its own residual. The rule of
-# thumb from the literature: only rows with $w_{ii} > 0.3$ are
-# LOCALIZABLE; below that, a large $r^N$ may well be collateral damage
-# from an error elsewhere. `validate_measurements` reports both per row.
+# The value $w_{ii} = \Omega_{ii} \, w_i \in [0, 1]$ says how much of an error in row $i$
+# shows up in its own residual. At 0 the row is critical and its residual shows
+# nothing. Only rows with $w_{ii} > 0.3$ count as localizable; below that a large
+# $r^N$ may come from another row.
 
 ## uses: net (The study network and a healthy measurement set)
 @isdefined(net) || error("Run the section \"The study network and a healthy measurement set\" first: it sets up net.")
@@ -242,22 +190,16 @@ for row in rep_bad.measurement_ranking[1:5]
   @printf("  %-22s %9.1f %10.2f   %s\n", row.id, row.abs_normalized_residual, row.wii, row.localizable)
 end
 
-# Reading aid (Example 2): detection fired (`:high`, $z_{WH}$ far out of
-# band), and the corrupted row tops the ranking with a comfortable
-# localizability margin. Note the collateral damage in the list: several
-# HEALTHY rows also exceed the suspicion threshold because the bent state
-# misfits them. This is exactly why bad data is removed one row at a time,
-# not as a batch.
+# The test reports `:high` and the wrong row is at the top. Several healthy rows
+# are above the threshold too, because the wrong row pulls the state. So remove
+# one row at a time.
 #
 # ## Treatment 1: sequential elimination
 #
-# **Example 3: identify, remove, re-run, repeat.** `runse_diagnostics`
-# automates the loop: while the band test fails AND a localizable
-# suspicious row exists AND fewer than `max_eliminations` rows are gone,
-# it deactivates the worst localizable row and re-runs the estimator. Rows
-# that encode model knowledge rather than telemetry (zero-injection
-# pseudo-measurements, derived shunt rows) are protected from elimination.
-# The trace records every step; the stop reason says why the loop ended.
+# **Example 3: remove, re-run, repeat.** `runse_diagnostics` removes the worst
+# localizable row and estimates again, until the band test passes, no
+# localizable suspect is left or `max_eliminations` is reached. Zero-injection
+# pseudo-measurements and derived shunt rows are never removed.
 
 ## uses: net (The study network and a healthy measurement set)
 @isdefined(net) || error("Run the section \"The study network and a healthy measurement set\" first: it sets up net.")
@@ -275,32 +217,22 @@ println("Band test of the estimate after elimination:")
 @printf("  z_wh [-]:                         %6.3f   reason = %s\n", fin.objective.z_wh, fin.objective.reason)
 @printf("  suspicious rows (|r_N| >= 3):     %6d\n", length(fin.suspicious_measurements))
 
-# Reading aid (Example 3): one elimination, and it removed exactly the row
-# we corrupted; the band test returns in band and the loop stops. The
-# collateral suspects from Example 2 are healthy again without ever being
-# touched, which is the whole point of the sequential (rather than batch)
-# strategy.
+# One row was removed, the right one, and the band test passes. The other
+# suspects of Example 2 are fine again.
 #
 # ## Treatment 2: robust estimation (ride through it)
 #
-# **Example 4: keep the row, dull its influence.** Elimination is the
-# identification workflow: an operator wants to find and repair the broken
-# channel. An ONLINE estimator that runs every few seconds wants something
-# else: converge to a good state even while the gross error is present.
-# That is the robust weight modification (`robust = true`): per iteration,
-# each measurement's SOLVE weight is derived from its residual in units of
-# its original sigma, $t = |r_i| / \sigma_i$:
+# **Example 4: keep the row with less weight.** An online estimator has to give a
+# good state even while the error is present. With `robust = true` the solve
+# weight of each row follows from its residual $t = |r_i| / \sigma_i$ in every
+# iteration:
 #
-# * $t \le 3$: weight unchanged,
-# * $3 < t \le 6$: sigma widened to $\sigma (2t/3 - 1)$ (a tangential
-#   transition zone),
-# * $t > 6$: sigma set to $|r_i|/3$, which effectively removes the row's
-#   pull on the state.
+# * for $t \le 3$: unchanged,
+# * for $3 < t \le 6$: sigma widened to $\sigma (2t/3 - 1)$,
+# * for $t > 6$: sigma set to $|r_i|/3$, the row has almost no influence.
 #
-# Stages are recomputed every iteration, so a row can recover; the
-# REPORTED statistics ($J$, normalized residuals) stay on the original
-# sigmas, so the diagnostics remain honest. `SEResult.robustRows` lists
-# every row that left stage 0.
+# Both $J$ and the normalized residuals keep the original sigmas.
+# `SEResult.robustRows` lists the rows that were changed.
 
 ## uses: bad_idx, m0 (Example 2); net, vm_true (The study network and a healthy measurement set)
 (@isdefined(bad_idx) && @isdefined(m0)) || error("Run Example 2 first: it sets up bad_idx, m0.")
@@ -333,40 +265,25 @@ for rw in res_robust.robustRows
   @printf("  %-22s %5d %7.1f %12.1f\n", rw.id, rw.stage, rw.t, rw.sigma_factor)
 end
 
-# Reading aid (Example 4): the two runs on the corrupted set open with a
-# warning from the topology precheck, `kcl_violation at bus B1`: the P
-# balance at `B1` misses by 27 MW, 19 sigma. That is the +25 MW row again,
-# found before the estimation starts: `B1` is completely measured
-# (injection and both branch flows), so its balance can be checked on the
-# raw values. The precheck is advisory, the estimation proceeds, and each
-# `runse!` call checks its set once, hence two warnings; the reference run
-# on the healthy set has none. Examples 2 and 3 did not show it because
-# the diagnostics run their solve without the precheck.
+# Both runs on the corrupted set start with the warning `kcl_violation at bus
+# B1`: the P balance there misses by 27 MW, 19 sigma. `B1` is fully measured, so
+# the pre-check sees the error on the raw values. Examples 2 and 3 do not show
+# the warning because the diagnostics skip the pre-check.
 #
-# The corrupted row sits in stage 2 (its gradient contribution
-# suppressed). The robust voltage error (0.00074 pu) is at the level of
-# the healthy set (0.00076 pu), while the plain WLS error is about
-# 1.5 times as large (0.00113 pu): the bad row bends the plain state. Rule
-# of thumb: robust for riding through, elimination for finding and fixing;
-# the two compose (a robust solve makes the residuals of the OTHER rows
-# cleaner, which sharpens the ranking).
+# The bad row is in stage 2. The voltage error of the robust run is 0.00074 pu,
+# as good as with the healthy set (0.00076 pu); plain WLS has 0.00113 pu. Use
+# robust estimation to keep running and elimination to find the broken channel.
 #
 # ## Current-magnitude measurements
 #
-# **Example 5: the cheapest extra redundancy.** Substations meter bay
-# CURRENTS almost everywhere, even where no power transducer is installed.
-# A current magnitude (`ImagMeas`, in amperes) adds real redundancy, but
-# it comes with two structural quirks and two safety gates:
+# **Example 5: currents as extra rows.** Many bays measure only the current. A
+# current magnitude (`ImagMeas`, in ampere) adds redundancy, with some limits:
 #
-# * A current magnitude has NO sign: at light flow, $|I|$ barely responds
-#   to the flow direction, and near zero its derivative blows up. Gate 1:
-#   `ImagMeas` rows enter the iteration only from
-#   `state_estimation.imag_activation_iteration` on (default 2), after the
-#   state has left the flat start. Gate 2: rows whose value is below three
-#   times their sigma stay out entirely (the near-zero region).
-# * Because $|I|$ carries no phase information, current measurements are
-#   EXCLUDED from the observability analysis: the system must be
-#   observable without them; they only sharpen it.
+# * It has no direction and its derivative blows up near zero. The rows enter
+#   from `state_estimation.imag_activation_iteration` on (default 2), and rows
+#   below three times their sigma stay out.
+# * It does not count for observability. The system must be observable without
+#   it.
 
 ## uses: net (The study network and a healthy measurement set, Example 4)
 @isdefined(net) || error("Run the section \"The study network and a healthy measurement set\", Example 4 first: they set up net.")
@@ -386,31 +303,21 @@ println("Measurement rows used, of ", length(net.measurements), " active:")
 println("  observability check (ImagMeas excluded):  ", gobs.n_measurements)
 println("  diagnostics report (ImagMeas included):   ", length(rep_i.measurement_ranking), ", dof = ", rep_i.objective.dof)
 
-# Reading aid (Example 5): the observability count is one short of the
-# active measurement count (the current row), while the diagnostics count
-# includes it: the estimator uses the information, the observability
-# guarantee never depends on it. With active current rows the residual
-# statistics become operating-point dependent, one more reason the
-# activation gate waits for a settled state.
+# The observability check counts one row less than the diagnostics: the current.
+# With current rows the residual statistics depend on the operating point.
 #
 # ## Parameter estimation: a shunt reactor's susceptance
 #
-# **Example 6: when the bad data is the MODEL.** A separate three-bus
-# network (`S1` to `S3`) has a 30 MVar compensation reactor at `S3`.
-# `addShunt!` follows the MATPOWER convention: `qShunt` is the reactive
-# power in MVar at 1 pu voltage, $B > 0$ is a capacitor, $B < 0$ a
-# reactor. The reactor therefore enters as `qShunt = -30`, which is
-# $B = -0.30$ pu on 100 MVA. The model database carries its susceptance
-# 20 percent too large (factor 1.2, $B = -0.36$ pu; a nameplate-vs-asbuilt
-# classic). No telemetry row is wrong, yet every run misfits around `S3`:
-# bad-data logic would start eliminating healthy measurements. The fix is
-# to ESTIMATE the parameter: `setShuntEstimation!` releases the shunt's
-# susceptance $B$ as an additional state, the bay's reactive-power
-# measurement (`ShuntQMeas`) provides the information, and the estimator
-# recovers the true value. Whether a converged run writes the estimate
-# into the model is set by `state_estimation.update_shunts`; the default is
-# `true`. Run 1 below switches the write-back off to show the estimate on
-# its own, run 2 switches it on.
+# **Example 6: when the model is wrong.** Three buses, a 30 MVar reactor at `S3`.
+# `qShunt` is the reactive power in MVar at 1 pu voltage, $B > 0$ is a capacitor,
+# $B < 0$ a reactor. So the reactor is `qShunt = -30`, $B = -0.30$ pu on 100 MVA.
+# The model has it 20 percent too large, $B = -0.36$ pu.
+#
+# All measurements are right, but every run misfits around `S3` and an
+# elimination would remove good rows. `setShuntEstimation!` makes $B$ a state and
+# the reactive power of the bay (`ShuntQMeas`) provides the information.
+# `state_estimation.update_shunts` (default `true`) writes the estimate into the
+# model. Run 1 has it off, run 2 on.
 
 net_sh = Net(name = "workshop_se_shunt", baseMVA = 100.0)
 addBus!(net = net_sh, busName = "S1", vn_kV = 110.0, vm_pu = 1.02, va_deg = 0.0)
@@ -458,41 +365,24 @@ println("Shunt at S3 (reactor), susceptance B [pu]:")
 @printf("  model after run 2 (update_shunts = true):      %.2f   %s\n", b_after_run2, isapprox(b_after_run2, row.B_est; atol = 1e-4) ? "written back" : "not written back")
 @printf("SE quality: J = %.1e, dof = %d\n", res_sh.objectiveJ, res_sh.dof)
 
-# Reading aid (Example 6): both runs open with a warning from the topology
-# precheck, `kcl_violation at bus S3`: the Q balance at `S3` misses by
-# 5.9 MVar, 34 sigma. This is the wanted result. The measured injection
-# and bay flows at `S3` do not balance with the model's shunt, and the miss
-# is the model error itself (0.06 pu on 100 MVA, times $V^2$ at `S3`). The
-# precheck finds the wrong parameter at the right bus before the
-# estimation starts. Run 1 leaves the falsified model in place, so run 2
-# sees the same mismatch, hence two warnings.
+# Both runs warn `kcl_violation at bus S3`: the Q balance misses by 5.9 MVar, 34
+# sigma. That is the model error of 0.06 pu on 100 MVA times $V^2$. Run 1 leaves
+# the wrong value in the model, so run 2 warns again.
 #
-# The estimate lands on the true susceptance (-0.30 pu). Run 1 leaves the
-# model at the falsified -0.36 pu, run 2 writes the estimate back. $J$ is
-# practically zero: the measurements are noise-free, and with $B$ as a
-# state the model fits them exactly. Two practical notes: without a direct bay Q measurement,
-# `deriveShuntPseudoMeasurements!` can derive one from the bay current and
-# a LOCAL voltage measurement (the derived row is protected from
-# elimination, it encodes model knowledge); and a released shunt whose bay
-# carries no information is FROZEN rather than estimated blindly, the
-# report row says so (`frozen = true`).
+# The estimate is -0.30 pu, the true value. $J$ is practically zero because the
+# measurements have no noise.
+#
+# Without a Q measurement in the bay, `deriveShuntPseudoMeasurements!` can derive
+# one from the bay current and a local voltage measurement. A released shunt
+# without any information is not estimated; its row says `frozen = true`.
 #
 # ## Where to go next
 #
-# - The full measurement workflow around these tools: measurement sets
-#   travel as measurement tables (`writeMeasurementTable` /
-#   `readMeasurementTable!`), the local Web UI has a state-estimation page
-#   with synthetic-set generation, and a converged estimate can seed a
-#   power flow and an N-1 analysis (`runpf_from_se!`). See
-#   [State Estimation](https://welthulk.github.io/Sparlectra.jl/state_estimation/).
-# - Busbar couplers and FACTS devices in the measurement model (link
-#   contraction, link flow measurements as WLS rows, link flows after the
-#   estimate, the `se_view` report):
-#   [State Estimation Extensions](https://welthulk.github.io/Sparlectra.jl/state_estimation_extensions/).
-# - Every `state_estimation.*` key, including the robust and Takahashi
-#   thresholds used above:
-#   [State-Estimation Configuration](https://welthulk.github.io/Sparlectra.jl/state_estimation_configuration/).
-# - New to the estimator? Start with the
-#   [state-estimation basics notebook](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_state_estimation.ipynb):
-#   the closed loop from network build to estimated state, and the
-#   observability deep dive.
+# - [State Estimation](https://welthulk.github.io/Sparlectra.jl/state_estimation/):
+#   measurement tables, the page in the Web UI, power flow and N-1 from an
+#   estimate (`runpf_from_se!`).
+# - [State Estimation Extensions](https://welthulk.github.io/Sparlectra.jl/state_estimation_extensions/):
+#   busbar couplers and FACTS devices.
+# - [State-Estimation Configuration](https://welthulk.github.io/Sparlectra.jl/state_estimation_configuration/):
+#   all keys.
+# - [Basics notebook](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_state_estimation.ipynb).

@@ -1,32 +1,24 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright 2023-2026 Udo Schmitz
-
-# file: workshops/lit/workshop_tour_advanced.jl
-# purpose: Literate.jl source of the ADVANCED workshop tour (Expert and
-#          Beyond tiers): remote voltage control, HVDC pairing, state
-#          estimation, FACTS limits, N-1 contingency batches, and threaded
-#          sweeps. Companion of workshop_tour.jl (Newcomer to Advanced).
+# SPDX-License-Identifier: AGPL-3.0-or-later                                  #src
+# Copyright 2023-2026 Udo Schmitz                                             #src
+#                                                                             #src
+# file: workshops/lit/workshop_tour_advanced.jl                               #src
+# purpose: Literate.jl source of the advanced workshop tour                   #src
 
 # # The Sparlectra workshop tour, advanced
 #
-# This is the second half of the Sparlectra workshop: it picks up where the
-# [basic tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour/)
-# (Newcomer to Advanced: first network, model work, slack types and short
-# circuit, tap control, Q(U)) leaves off. You should be comfortable
-# building a net and reading a power-flow result; everything else is
-# introduced here.
-#
-# After the warm-up the chapters climb two tiers:
+# The second half of the workshop, after the
+# [basic tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour/).
+# You should be able to build a net and read a power-flow result.
 #
 # **Expert**
 # 1. Remote voltage control by a machine
-# 2. A steerable HVDC link (back-to-back pairing, incl. meshed operation)
+# 2. A steerable HVDC link
 # 3. State estimation
-# 4. FACTS devices and their limits (STATCOM vs SVC, switched banks, TCSC vs SSSC)
+# 4. FACTS devices and their limits
 # 5. N-1 contingency analysis
 #
 # **Beyond**
-# 6. Using your cores: parallel sweeps on Julia threads
+# 6. Parallel sweeps on Julia threads
 
 #nb # ## Setup
 #nb # This notebook runs in the workshop folder that the installer sets up
@@ -41,18 +33,8 @@
 
 # ## Warm-up and shared helpers
 #
-# Julia compiles each function on first use. This cell defines what the
-# chapters share (the `using` clauses, the `solve!` and `bus_va_deg`
-# helpers and the network builders of all chapters), so any chapter can
-# run on its own after it; a code cell that uses a name from another cell
-# says so in a comment. Its last line, `warmup()`, runs every path the
-# chapters exercise once (the Newton-Raphson solver and the result tables,
-# remote voltage control, the HVDC pair controller in all its variants,
-# the WLS state estimator, the FACTS controllers, the contingency batch
-# with its report, and the IEC 60909 short circuit, serial and under
-# threads), so nothing stalls mid-tour; its code is in
-# `workshops/lit/warmup/workshop_tour_advanced.jl` of the package. How long the
-# warm-up takes depends on the machine; every later cell then runs without compile pauses.
+# Run this cell first, then any chapter. `warmup()` compiles everything once and
+# takes a while.
 
 using Sparlectra
 using Sparlectra.Batch
@@ -120,7 +102,7 @@ function build_rvc(qmin_mvar::Float64, qmax_mvar::Float64)
   addBus!(net = net, busName = "Load", vn_kV = 110.0)
   addProsumer!(net = net, busName = "Slack", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.02, va_deg = 0.0, referencePri = "Slack")
   addProsumer!(net = net, busName = "GenBus", type = "SYNCHRONOUSMACHINE", p = 30.0, q = 0.0, qMin = qmin_mvar, qMax = qmax_mvar)
-  addProsumer!(net = net, busName = "Load", type = "ENERGYCONSUMER", p = -70.0, q = -20.0)
+  addProsumer!(net = net, busName = "Load", type = "ENERGYCONSUMER", p = 70.0, q = 20.0)
   addPIModelACLine!(net = net, fromBus = "Slack", toBus = "GenBus", r_pu = 0.02, x_pu = 0.12, b_pu = 0.01, status = 1)
   addPIModelACLine!(net = net, fromBus = "GenBus", toBus = "Load", r_pu = 0.02, x_pu = 0.12, b_pu = 0.01, status = 1)
   return net
@@ -265,25 +247,21 @@ warmup()
 #
 # ## Chapter 1: remote voltage control by a machine
 #
-# A machine regulates the voltage at a **different** bus via its reactive
-# output, the counterpart of a CGMES `RegulatingControl` at a foreign
-# terminal. The outer loop drives the machine's Q until the remote target
-# is met, and parks honestly `at_limit` when the reactive range is too
-# small. Details:
+# A machine holds the voltage at another bus with its reactive power, like a
+# CGMES `RegulatingControl` at a foreign terminal. An outer loop moves Q until
+# the target is met or Q is at its limit. Details:
 # [Remote Voltage Control](https://welthulk.github.io/Sparlectra.jl/remote_voltage_control/).
 #
-# **Example 1.1: a machine holding a remote bus.** The corridor: slack,
-# machine bus, and the remote target bus at the end; first uncontrolled,
-# then with the controller attached (Q range ±50 MVAr):
+# **Example 1.1: a machine holding a remote bus.** The load of 70 MW and
+# 20 MVAr pulls its bus down to 0.935 pu. With a Q range of ±50 MVAr the machine
+# lifts it to 0.99 pu:
 #
 # ```text
 #  (slack, 1.02 pu)
 #    Slack -------- GenBus -------- Load
-#              machine 30 MW,   controlled bus,
-#              Q range varied   target 1.05 pu
+#              machine 30 MW,   70 MW / 20 MVAr,
+#              Q range varied   target 0.99 pu
 # ```
-#
-# `build_rvc` is defined in the warm-up cell at the top.
 
 ## uses: build_rvc (warm-up cell)
 pf = PowerFlowConfig(max_iter = 30, tol = 1e-9)
@@ -292,43 +270,39 @@ net_rvc = build_rvc(-50.0, 50.0)
 runpf!(net_rvc; config = pf, verbose = 0)
 println("Bus Load, voltage Vm [pu], computed without control: ", round(get_bus_vm_pu(net_rvc, "Load"); digits = 4))
 
-addMachineVoltageControl!(net_rvc; bus = "GenBus", target_bus = "Load", target_vm_pu = 1.05, deadband_vm_pu = 5e-4)
+addMachineVoltageControl!(net_rvc; bus = "GenBus", target_bus = "Load", target_vm_pu = 0.99, deadband_vm_pu = 5e-4)
 result = run_control!(net_rvc; controllers = collect_outer_controllers(net_rvc), pf_config = pf, control_config = ControlConfig(max_outer_iterations = 15), verbose = 0)
 println("Bus Load, voltage Vm [pu], machine Q range +/-50 MVAr:")
-println("  target of the machine control:    1.05")
+println("  target of the machine control:    0.99")
 println("  computed with control:            ", round(get_bus_vm_pu(net_rvc, "Load"); digits = 4))
 println("control loop: status = ", result.status, ", outer iterations = ", result.outer_iterations, ", power-flow solves = ", result.powerflow_solves)
 printMachineControllerSummary(stdout, net_rvc)
+@assert abs(get_bus_vm_pu(net_rvc, "Load") - 0.99) < 1e-3                  #src
 
-# **Example 1.2: the honest failure mode.** Cut the reactive range to
-# ±2 MVAr on the same corridor as Example 1.1 and the same target is out
-# of reach. The controller parks at its limit and says so instead of
-# pretending convergence.
+# **Example 1.2: the range is too small.** With ±2 MVAr the bus stays at
+# 0.938 pu. The controller stops at its limit and reports `at_limit`.
 
 ## uses: build_rvc (warm-up cell); pf (Example 1.1)
 @isdefined(pf) || error("Run Example 1.1 first: it sets up pf.")
 net_rvc2 = build_rvc(-2.0, 2.0)
 runpf!(net_rvc2; config = pf, verbose = 0)
-addMachineVoltageControl!(net_rvc2; bus = "GenBus", target_bus = "Load", target_vm_pu = 1.05, deadband_vm_pu = 5e-4)
+addMachineVoltageControl!(net_rvc2; bus = "GenBus", target_bus = "Load", target_vm_pu = 0.99, deadband_vm_pu = 5e-4)
 result2 = run_control!(net_rvc2; controllers = collect_outer_controllers(net_rvc2), pf_config = pf, control_config = ControlConfig(max_outer_iterations = 15), verbose = 0)
 println("Bus Load, voltage Vm [pu], machine Q range +/-2 MVAr:")
-println("  target of the machine control:    1.05")
+println("  target of the machine control:    0.99")
 println("  computed with control (at limit): ", round(get_bus_vm_pu(net_rvc2, "Load"); digits = 4))
 printMachineControllerSummary(stdout, net_rvc2)
+@assert get_bus_vm_pu(net_rvc2, "Load") < 0.95                             #src
 
 # ## Chapter 2: a steerable HVDC link (back-to-back pairing)
 #
-# Two AC areas joined ONLY by an HVDC converter pair: no AC tie, no angle
-# coupling, so the areas stay two separate electrical islands with their
-# own references. The transfer through the link is a control setpoint, not
-# the result of an angle difference. **Example 2.1: the Stage-0 snapshot.**
-# First the Stage-0 view: two fixed injections reproduce a snapshot of
-# 80 MW transfer with 4 MW converter loss.
+# Two AC areas joined only by a pair of HVDC converters. The transfer is a
+# setpoint and does not depend on an angle difference, so the areas stay two
+# electrical islands.
 #
-# Note that EACH island keeps a classical reference of its own (`A1` and
-# `C1`); the converters at `A2`/`C2` are plain injections the controller
-# will steer. The result header therefore reports `Slack: 2`, and both
-# reference buses appear as `SLACK` rows in the bus table:
+# **Example 2.1: two fixed injections.** 80 MW transfer with 4 MW converter
+# loss. Each island has its own reference (`A1` and `C1`), so the header shows
+# `Slack: 2`:
 #
 # ```text
 #      island A                          island C
@@ -337,8 +311,6 @@ printMachineControllerSummary(stdout, net_rvc2)
 #            + converter             + converter
 #            (from side)             (to side)
 # ```
-#
-# `build_b2b` is defined in the warm-up cell at the top.
 
 ## uses: build_b2b, solve! (warm-up cell)
 net6 = build_b2b("tour_b2b")
@@ -349,12 +321,9 @@ etime, ite = solve!(net6; islands_enabled = true)
 println("two islands solved in ", ite, " NR iteration(s)")
 printACPFlowResults(net6, etime, ite, 1e-8)
 
-# Reading aid (Example 2.1): both areas balance on their own reference;
-# the link carries whatever the snapshot says. **Example 2.2: pairing the
-# converters.** To make it steerable on the same net, pair the two
-# converter injections: `addHvdcPairControl!` enforces the invariant
-# $P_\text{to} = P_\text{transfer} - P_\text{loss}$ exactly and lets you
-# retarget the transfer.
+# **Example 2.2: pairing the converters.** `addHvdcPairControl!` ties the two
+# injections together, $P_\text{to} = P_\text{transfer} - P_\text{loss}$. The
+# transfer can then be changed, here to 120 MW:
 
 ## uses: net6 (Example 2.1)
 @isdefined(net6) || error("Run Example 2.1 first: it sets up net6.")
@@ -363,34 +332,15 @@ etime6 = @elapsed result6 = run_control!(net6; controllers = collect_outer_contr
 calcNetLosses!(net6)
 printACPFlowResults(net6, etime6, result6.last_pf_iterations, 1e-8)
 
-# Reading aid (Example 2.2): the HVDC pair reports inside the `Control`
-# section of the classical result output, in the same aligned label/value
-# layout as the
-# transformer, machine, and TCSC summaries (`printHvdcPairControllerSummary`
-# prints the same block standalone). The link itself has its own `HVDC
-# Link Flows` table right after the link table: ordered transfer,
-# delivered power, loss, and the controller status per link. And look at
-# the LAST row of the branch table: the link appears there too, typed
-# `Link` and marked "HVDC, not a branch", so the topology reads in one
-# table; it looks like a branch (two buses, power moves), but no Y-bus
-# element exists behind it, Q is zero, and its Pv column is the converter
-# loss. The link now carries 120 MW instead of 80: the line A1 -> A2
-# supplies about 41 MW more at A1 (40 MW more export plus the higher line
-# loss; area A's reference generates the export), and on C1 -> C2 the flow
-# keeps its direction from C2 toward C1 (negative P at C1) but grows from
-# about 26 to 66 MW: the received power leaves the converter bus and C1's
-# reference absorbs it.
+# The pair shows up in the `Control` section, in the `HVDC Link Flows` table and
+# as the last row of the branch table, marked "HVDC, not a branch": no Y-bus
+# element, no Q, and Pv is the converter loss. The line A1 -> A2 supplies about
+# 41 MW more at A1. On C1 -> C2 the flow toward C1 grows from about 26 to
+# 66 MW; the reference of island C takes it.
 #
-# **Why does the solver still report two islands?** An AC voltage angle is
-# only defined *within* one synchronous island, relative to that island's
-# own reference. The link transfers power but no angle information (there
-# is no branch, no admittance, no angle coupling between the areas), so
-# each island keeps its own reference pinned at 0 degrees. The two-island
-# report is the model telling you the areas are asynchronous; it would be
-# wrong for it to disappear. The peek below makes that visible: both
-# reference buses sit at exactly 0.0 deg, and comparing an A-side angle
-# with a C-side angle carries no information, because each is measured
-# against a different zero.
+# There are still two islands, because the link passes no angle. Each island
+# has its own reference at 0 degrees, and an angle of side A cannot be compared
+# with one of side C:
 
 ## uses: bus_va_deg (warm-up cell); net6 (Example 2.1, Example 2.2)
 @isdefined(net6) || error("Run Example 2.1, Example 2.2 first: they set up net6.")
@@ -400,45 +350,25 @@ for (bus, role) in (("A1", "reference of island A"), ("A2", "converter, exports 
   println("  ", rpad(bus, 4), " ", rpad(role, 28), lpad(round(get_bus_vm_pu(net6, bus); digits = 4), 8), lpad(round(bus_va_deg(net6, bus); digits = 3), 11))
 end
 
-# Reading aid (Example 2.2): within island A the angle falls toward A2
-# (the converter
-# bus imports 120 MW plus the local load from the reference), within
-# island C it rises toward C2 (the converter bus feeds the island). Each
-# gradient is meaningful only against its own 0-degree reference. The same
-# controller attaches automatically on import when a MATPOWER case sets
-# `matpower_dcline_mode = paired_control` or a CGMES delivery is loaded
-# with `hvdc_mode = paired_control`. Theory:
+# In island A the angle falls toward A2, in island C it rises toward C2. On
+# import the same controller is attached with
+# `matpower_dcline_mode = paired_control` (MATPOWER) or
+# `hvdc_mode = paired_control` (CGMES). Theory:
 # [HVDC Back-to-Back](https://welthulk.github.io/Sparlectra.jl/hvdc_back_to_back/).
 
 # ### HVDC as the island's source (grid-forming)
 #
-# Can the converter itself BE the reference (slack) of island C? Not as
-# one side of the paired controller: the pairing treats the transfer as a
-# *setpoint* on both sides, while a slack's power is the *outcome* of its
-# island's balance (load plus losses). One injection cannot be both at
-# once, so `addHvdcPairControl!` refuses a reference bus by design.
+# A converter can also be the reference of island C, like on an offshore
+# platform. Then it holds voltage and angle at its bus and delivers what the
+# island draws. A setpoint is not possible at the same time, so the setpoint
+# mode of `addHvdcPairControl!` refuses a reference bus.
 #
-# The converse is a perfectly valid model though, called a grid-forming
-# (Vf) converter: the receiving converter IS the island's source. It
-# holds voltage and angle at its PCC, and its power output follows from
-# whatever the island draws. Think of an offshore platform or an
-# asynchronously supplied island grid.
+# In the bus table such a converter is a `SLACK` row with `B2B src` in the
+# `Control` column; a steered converter has `B2B`. `SOURCE` stands for an
+# external grid behind an impedance (Example 2.7).
 #
-# A word on terms: "slack" is the solver's name for an island's reference
-# node, and every island has exactly one, however it is modeled. The ideal
-# slack of the basic tour's chapter 3 (Example 3.1 there), the
-# external-grid SOURCE behind an impedance, and the grid-forming converter
-# here are three MODELS of that one reference.
-# The result output keeps them apart: `SOURCE` in the bus table (and
-# `Source: m` in the header) is reserved for the external-grid feeder
-# element, because there the reference voltage sits BEHIND an impedance.
-# The grid-forming converter is an ideal reference directly at its PCC, so
-# its row honestly reads `SLACK`; its role is marked in the `Control`
-# column instead: `B2B src` for the grid-forming reference, `B2B` for a
-# steered converter injection. **Example 2.3: the grid-forming
-# converter.** Island C below has NO source of its own; its reference
-# moves onto the converter bus C2 (compare the sketch with the setpoint
-# variant of Example 2.1):
+# **Example 2.3: the grid-forming converter.** Island C has no source of its
+# own, the reference sits at C2:
 #
 # ```text
 #      island A                          island C
@@ -447,8 +377,6 @@ end
 #            + sending             converter
 #            converter             (= island C reference)
 # ```
-#
-# `build_b2b_source` is defined in the warm-up cell at the top.
 
 ## uses: build_b2b_source, bus_va_deg, solve! (warm-up cell)
 net7 = build_b2b_source("tour_b2b_source")
@@ -461,12 +389,10 @@ for (bus, role) in (("C2", "converter, island reference"), ("C1", "load 50 MW"))
   println("  ", rpad(bus, 4), " ", rpad(role, 28), lpad(round(get_bus_vm_pu(net7, bus); digits = 4), 8), lpad(round(bus_va_deg(net7, bus); digits = 3), 11))
 end
 
-# Reading aid (Example 2.3): the transfer is no longer a setpoint.
-# Island C decides how much it draws (load plus line loss), the converter
-# delivers exactly that, and the island's reference sits at the converter
-# PCC: 1.0 pu and 0 degrees at C2, while the load bus C1 hangs below it.
-# **Example 2.4: mirroring the sending side.** On the same corridor, the
-# sending side must now *mirror* the island draw plus the converter loss:
+# The island takes its load plus the line loss, at 1.0 pu and 0 degrees at C2.
+#
+# **Example 2.4: mirroring the sending side.** The sending converter has to
+# export that power plus the converter loss:
 
 ## uses: build_b2b_source, solve! (warm-up cell); p_island_c (Example 2.3)
 @isdefined(p_island_c) || error("Run Example 2.3 first: it sets up p_island_c.")
@@ -478,15 +404,15 @@ println("  export setpoint at A2 (island draw + 4 MW converter loss): ", round(p
 println("  line A1 -> A2 at terminal A1, computed:                     ", round(get_branch_p_from_to_mw(net8, "A1", "A2"); digits = 3), " (40 MW local load + export + line loss)")
 printACPFlowResults(net8, etime8, ite8, 1e-8)
 
-# Reading aid (Example 2.4): compare the SLACK rows with the setpoint
-# variant (Examples 2.1 and 2.2). The references are now `A1` and `C2`:
-# the receiving converter itself is island C's reference, its `Pg` is the
-# island draw, and `C1` carries only load.
+# The `SLACK` rows are `A1` and `C2`. `Pg` at C2 is what the island draws, `C1`
+# carries only load.
+#
+# The HVDC table shows 54 MW loss and 0 MW at C2: the plain link record does not
+# know what the reference at C2 delivers. The real loss is 4 MW, Example 2.6
+# shows it correctly.
 
-# **Example 2.5: the pairing refusal.** And the refusal from above,
-# demonstrated on the net of Example 2.4: pairing the grid-forming
-# converter is rejected, because its injection is the island balance, not
-# a setpoint:
+# **Example 2.5: the pairing refusal.** The setpoint mode on the net of
+# Example 2.4 is rejected:
 
 ## uses: net8 (Example 2.4)
 @isdefined(net8) || error("Run Example 2.4 first: it sets up net8.")
@@ -496,12 +422,8 @@ catch err
   println(sprint(showerror, err))
 end
 
-# **Example 2.6: island_feed mode.** The pairing controller automates
-# exactly this mirror on the corridor of Example 2.3: `mode =
-# :island_feed` reads the island balance after each solve and keeps the
-# sending side matched, with an honest `at_limit` once the island draw
-# exceeds `p_rating_mw`. No transfer setpoint is given, the island
-# decides:
+# **Example 2.6: island_feed mode.** `mode = :island_feed` does the mirroring of
+# Example 2.4 itself. There is no transfer setpoint:
 
 ## uses: build_b2b_source (warm-up cell)
 net9 = build_b2b_source("tour_b2b_grid_forming")
@@ -510,43 +432,25 @@ etime9 = @elapsed result9 = run_control!(net9; controllers = collect_outer_contr
 calcNetLosses!(net9)
 printACPFlowResults(net9, etime9, result9.last_pf_iterations, 1e-8)
 
-# Reading aid (Example 2.6), and the direct comparison with the setpoint
-# variant of Example 2.2. Both versions report `Slack: 2` in the header
-# (one reference per island, always), but WHERE the references sit is the
-# whole difference:
+# Compare with Example 2.2:
 #
-# - **Setpoint variant (Example 2.2):** references at `A1` and `C1`, each island brings
-#   its own source. Both converters are plain PQ injections steered by the
-#   controller (`-120 / +116 MW` in the bus table), and the transfer is an
-#   order the link follows. Look at C1's `Pg`: it is negative, island C's
-#   own slack absorbs the surplus the link pumps in.
-# - **Grid-forming variant (this table, Example 2.6):** references at `A1` and `C2`.
-#   The receiving converter itself is island C's `SLACK` row, marked
-#   `B2B src` in the `Control` column; its `Pg` column is the island
-#   balance outcome (load plus line loss, no setpoint anywhere), `C1`
-#   carries only load, and the HVDC block in the `Control` section shows
-#   the transfer as "mirrored from island draw". The `HVDC Link Flows`
-#   table lists the same link with `mode = island_feed` and the mirrored
-#   transfer in its `P_from` column.
+# - **Setpoint (Example 2.2):** references at `A1` and `C1`, both converters are
+#   fixed injections (`-120 / +116 MW`). `Pg` at C1 is negative, because the
+#   slack of island C takes the surplus.
+# - **Grid-forming (this table):** references at `A1` and `C2`. `Pg` at C2 is
+#   the draw of the island. The `Control` section says "mirrored from island
+#   draw", the link table `mode = island_feed`.
 #
-# Try `p_rating_mw = 40.0`: the sending side pins at the rating with
-# `at_limit = true` and `converged = false`. The island's reference still
-# balances in the model (a power flow cannot show the collapse), so the
-# honest flag is what marks the undeliverable draw.
+# With `p_rating_mw = 40.0` the sending side stops at the rating with
+# `at_limit = true` and `converged = false`. The island still balances in the
+# model, so watch the flag.
 
 # ### Variant: grid-forming with droop (SOURCE model)
 #
-# **Example 2.7: grid-forming with droop.** The ideal reference of
-# Example 2.3 holds exactly 1.0 pu at the PCC no matter what the island
-# draws. A real VSC has finite control stiffness. The external-grid
-# element from the basic tour's chapter 3 (Example 3.2 there) models
-# exactly that: the reference voltage sits BEHIND the impedance
-# $Z_Q = U_n^2 / S_k''$, so the PCC voltage droops under load. Declaring
-# the converter that way (same corridor as Example 2.3, the receiving
-# converter now an external-grid feeder) finally makes the bus table say
-# `SOURCE`, and the header counts `Slack: 1 Source: 1`:
-#
-# `build_b2b_droop` is defined in the warm-up cell at the top.
+# **Example 2.7: grid-forming with droop.** A real converter does not hold
+# exactly 1.0 pu. As an external grid the reference voltage sits behind
+# $Z_Q = U_n^2 / S_k''$ and the voltage at C2 drops with the load. The header
+# now counts `Slack: 1 Source: 1`:
 
 ## uses: build_b2b_droop, solve! (warm-up cell); p_island_c (Example 2.3)
 @isdefined(p_island_c) || error("Run Example 2.3 first: it sets up p_island_c.")
@@ -554,22 +458,13 @@ net10 = build_b2b_droop("tour_b2b_droop"; sending_mw = -(p_island_c + 4.0))
 etime10, ite10 = solve!(net10; islands_enabled = true)
 printACPFlowResults(net10, etime10, ite10, 1e-8)
 
-# Reading aid (Example 2.7): the header reads `Slack: 1 Source: 1`, the
-# grid connection
-# line names the source with its feeder data, and the hidden anchor bus
-# behind the impedance is the `SOURCE` row. The PCC bus `C2` is now a
-# plain PQ bus whose voltage sags below 1.0 pu under the island load: that
-# sag is the droop, and its size follows from the declared `sk_max_MVA`
-# (stiffer converter = higher $S_k''$ = less droop). Pairing this
-# source-model reference with the island_feed controller is a possible
-# follow-up of the pairing controller.
+# The `SOURCE` row is the hidden bus behind the impedance. `C2` is a plain PQ
+# bus below 1.0 pu; a larger `sk_max_MVA` means less droop.
 
 # ### Meshed operation: the two areas get an AC tie
 #
-# So far the link was the ONLY connection. Now close an AC branch between
-# `A1` and `C1`: the two areas become one synchronous island, and one
-# synchronous island carries exactly ONE angle reference. The link
-# transfers power, the tie transfers the angle.
+# Close an AC branch between `A1` and `C1` and both areas are one synchronous
+# island, with one angle reference.
 #
 # ```text
 #      one synchronous island
@@ -577,12 +472,9 @@ printACPFlowResults(net10, etime10, ite10, 1e-8)
 #   |                                                 |
 #   +------------------- AC tie ---------------------+
 # ```
-#
-# `build_meshed` is defined in the warm-up cell at the top.
 
-# **Example 2.8: two references in one island.** Keeping BOTH old
-# references fails fast, with the buses named. The solver never demotes a
-# reference on its own; you decide which one survives:
+# **Example 2.8: two references in one island.** Keep both and the solve stops
+# with an error that names the buses. The solver does not pick one for you:
 
 ## uses: build_meshed, solve! (warm-up cell)
 netm = build_meshed("tour_meshed_two_refs"; c1_model = :reference)
@@ -592,11 +484,8 @@ catch err
   println(sprint(showerror, err))
 end
 
-# Reading aid (Example 2.8): this is the same one-reference-per-island
-# rule from the beginning of the chapter, now seen from the other side.
-# **Example 2.9: the meshed pair.** Demote `C1` to a voltage-regulated
-# generator and the meshed net solves (same topology, diagram above); the
-# pair keeps its setpoint and the tie carries the balance:
+# **Example 2.9: the meshed pair.** With `C1` as a voltage-regulated generator
+# the net solves:
 
 ## uses: build_meshed (warm-up cell)
 netm2 = build_meshed("tour_meshed"; c1_model = :pv)
@@ -605,14 +494,8 @@ etimem = @elapsed resultm = run_control!(netm2; controllers = collect_outer_cont
 calcNetLosses!(netm2)
 printACPFlowResults(netm2, etimem, resultm.last_pf_iterations, 1e-8)
 
-# Reading aid (Example 2.9): ONE island, ONE `SLACK` row (`A1`), `C1` is
-# an ordinary PV
-# generator now. The branch table shows the parallel paths side by side:
-# three real AC branches plus the `Link` row marked "HVDC, not a branch".
-# The `HVDC Link Flows` table still shows the ordered 120 MW with 4 MW
-# loss, and the tie `A1 -> C1` carries whatever the link over- or
-# under-delivers relative to what area C draws. Retarget the pair and
-# watch the exchange move between link and tie:
+# One island, one `SLACK` row (`A1`), `C1` is PV. The link keeps its 120 MW and
+# the tie `A1 -> C1` takes the rest. Change the setpoint and watch the tie:
 
 ## uses: netm2 (Example 2.9)
 @isdefined(netm2) || error("Run Example 2.9 first: it sets up netm2.")
@@ -625,24 +508,16 @@ for target in (120.0, 40.0)
   println("HVDC transfer setpoint ", lpad(target, 5), " MW: AC tie A1 -> C1, active power P at terminal A1 [MW], computed: ", round(get_branch_p_from_to_mw(netm2, "A1", "C1"); digits = 3))
 end
 
-# Reading aid (Example 2.9): the pair keeps its order exactly (that is
-# what a setpoint
-# means), so a retarget shows up almost one-to-one in the tie flow: 80 MW
-# less transfer, about 78 MW less on the tie; the rest is the change of
-# the line losses. And
-# `mode = :island_feed`? A grid-forming converter inside a synchronous
-# grid is a different device model and out of scope: with the tie closed
-# the registration is rejected by the same one-reference rule, and a
-# demoted reference afterwards makes the controller report
-# `invalid_topology` instead of silently changing modes.
+# 80 MW less on the link are about 78 MW less on the tie, the difference is line
+# loss. `mode = :island_feed` does not work here: with the tie closed the
+# registration is rejected, and if the reference goes away later the controller
+# reports `invalid_topology`.
 
 # ## Chapter 3: state estimation
 #
-# **Example 3.1: WLS estimation on the ring.** Close the loop: solve a
-# reference power flow on the 7-bus ring of the basic tour's Example 1.1
-# (`build_ring7`, see the warm-up; diagram in the basic tour), derive a
-# noisy synthetic measurement set from it, check observability, and let
-# the WLS estimator reconstruct the state. The full narrative is the
+# **Example 3.1: WLS estimation on the ring.** Solve the 7-bus ring of the basic
+# tour (Example 1.1 there), add noise to the result and estimate the state from
+# it. More in the
 # [state-estimation notebook](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_state_estimation.ipynb).
 
 ## uses: build_ring7 (warm-up cell)
@@ -683,32 +558,20 @@ for (name, idx) in sort(collect(net_se.busDict); by = last)
   println("  ", rpad(name, 4), lpad(round(vm_true_se[idx]; digits = 4), 13), lpad(round(abs(v); digits = 4), 14), lpad(round(va_true_se[idx]; digits = 3), 16), lpad(round(rad2deg(angle(v)); digits = 3), 15))
 end
 
-# Reading aid (Example 3.1): with mild noise the estimate reproduces the
-# reference state
-# to better than 1e-3 pu in Vm and a few 1e-2 degrees in Va, and $J$ lands
-# near the degrees of freedom, the textbook health check for a WLS
-# estimator.
+# The estimate matches the reference within 1e-3 pu and a few 1e-2 degrees. $J$
+# is near the degrees of freedom, as it should be.
 #
 # ## Chapter 4: FACTS devices and their limits
 #
-# FACTS devices use power electronics to control voltage and flow. The
-# workshop has met two members already: the phase-shifting tap (basic
-# tour, chapter 4's family) and the HVDC pair (chapter 2). This chapter is about the
-# LIMIT characteristics, because that is where the devices actually
-# differ. In range, every shunt compensator holds its voltage target the
-# same way; at the limit:
+# In range every compensator holds its voltage target. At the limit they differ:
 #
-# - a classical machine keeps its constant reactive box `[Qmin, Qmax]`,
-# - a STATCOM is current-limited, it delivers $Q = V \cdot S_{max}$
-#   (LINEAR collapse under a sag),
-# - an SVC is susceptance-limited, it delivers $Q = V^2 \cdot B$
-#   (QUADRATIC collapse).
+# - a machine keeps its constant range `[Qmin, Qmax]`,
+# - a STATCOM is limited by its current, $Q = V \cdot S_{max}$,
+# - an SVC is limited by its susceptance, $Q = V^2 \cdot B$.
 #
-# The ranking shows exactly under the depressed voltage the compensator
-# was installed for. **Example 4.1: three shunt devices at the same
-# rating.** We build one weak corridor (`build_sag_corridor`, reused by
-# Examples 4.2 and 4.4) that sags to about 0.92 pu and give all three
-# devices the SAME 10-MVAr rating at 1.0 pu:
+# So at low voltage the SVC gives the least. **Example 4.1: three shunt devices
+# at the same rating.** A weak corridor that sags to about 0.92 pu, each device
+# with 10 MVAr at 1.0 pu:
 #
 # ```text
 #  (slack, 1.0 pu)
@@ -716,8 +579,6 @@ end
 #              compensator    60 MW / 25 MVAr
 #              under test
 # ```
-#
-# `build_sag_corridor` is defined in the warm-up cell at the top.
 
 ## uses: build_sag_corridor (warm-up cell)
 facts_rating = 10.0
@@ -751,17 +612,10 @@ println("  machine box   ", lpad(round(box_ctrl.q_mvar; digits = 2), 18), lpad("
 println("  STATCOM       ", lpad(round(st_ctrl.q_mvar; digits = 2), 18), lpad(round(v_st; digits = 4), 14), lpad(round(100 * st_ctrl.q_mvar / facts_rating; digits = 1), 22), "   Q = V * S_max")
 println("  SVC           ", lpad(round(v_svc^2 * svc_ctrl.bs_mvar; digits = 2), 18), lpad(round(v_svc; digits = 4), 14), lpad(round(100 * v_svc^2 * svc_ctrl.bs_mvar / facts_rating; digits = 1), 22), "   Q = V^2 * B")
 
-# Most voltage control in real grids is not an SVC but a mechanically
-# SWITCHED bank (MSC/MSR): whole capacitor blocks go in or out, nothing in
-# between. **Example 4.2: a switched bank vs a continuous SVC.** The same
-# controller models the bank with `step_mvar` (issue #324), here on the
-# sag corridor of Example 4.1.
-# Two design rules make a switched bank usable in a solver loop: it moves
-# in WHOLE blocks truncated toward the target (approaching from one side,
-# never overshooting, so it cannot hunt between two adjacent steps), and
-# when no whole block improves the voltage further it PARKS on the reached
-# step, deliberately the last one BEFORE crossing the target
-# (under-compensation instead of a possible overvoltage):
+# **Example 4.2: a switched bank vs a continuous SVC.** Most banks in real grids
+# are switched in blocks (`step_mvar`). The controller moves in whole blocks
+# toward the target and never past it. If no block helps any more, it stops
+# with the status `parked`:
 
 ## uses: build_sag_corridor (warm-up cell)
 ## the same corridor and target once with a continuous SVC, once as a bank
@@ -779,19 +633,13 @@ msc_res = run_control!(msc_net)
 msc_ctrl = only([c for c in msc_net.machineControls if c isa ShuntVoltageControl])
 println("  MSC bank, block ", round(Int, msc_ctrl.bs_mvar / 10.0), " of 4 x 10    ", lpad(msc_ctrl.bs_mvar, 17), lpad(round(get_bus_vm_pu(msc_net, "Mid"); digits = 4), 14), "   ", msc_ctrl.status, " after ", msc_res.outer_iterations, " outer iterations")
 
-# Reading aid (Example 4.2): the continuous SVC settles wherever the
-# secant sends it
-# (about 24.7 MVAr here) and converges; the bank can only offer 20 or 30
-# and stops at 20, the last block before crossing the 0.95-pu target.
-# `status = :parked` is the bank's third state next to `converged` and
-# `at_limit`: the step resolution, not the rating, ended the movement.
+# The SVC ends at about 24.7 MVAr. The bank could give 20 or 30 and stops at 20,
+# the last block before 0.95 pu.
 
-# The series side has the same split. A TCSC owns a FIXED reactance window
-# and keeps it at any loading; an SSSC injects a series voltage, so its
-# usable window $|x - x_{base}| \le V_{inj,max}/|I|$ SHRINKS with the
-# branch current: it saturates exactly at high transfer. **Example 4.3:
-# TCSC vs SSSC on a two-corridor loop.** Same loop (`build_facts_loop`),
-# same 35-MW target, once per device:
+# On the series side a TCSC has a fixed reactance window. An SSSC injects a
+# voltage, so its window $|x - x_{base}| \le V_{inj,max}/|I|$ shrinks with the
+# current. **Example 4.3: TCSC vs SSSC on a two-corridor loop.** Both get the
+# same target of 35 MW:
 #
 # ```text
 #  (slack)
@@ -799,8 +647,6 @@ println("  MSC bank, block ", round(Int, msc_ctrl.bs_mvar / 10.0), " of 4 x 10  
 #    |                  |
 #    +------ M2 --------+     series device in the A-M2 leg
 # ```
-#
-# `build_facts_loop` is defined in the warm-up cell at the top.
 
 ## uses: build_facts_loop (warm-up cell)
 tcsc_net = build_facts_loop("tour_facts_tcsc")
@@ -819,22 +665,13 @@ println("  line reactance x_base [pu], model:        ", sssc_ctrl.x_base_pu)
 println("  live window of x [pu], computed:          ", round(sssc_ctrl.x_min_pu; digits = 4), " .. ", round(sssc_ctrl.x_max_pu; digits = 4))
 println("  injected series voltage [pu], computed:   ", round(abs(sssc_ctrl.x_pu - sssc_ctrl.x_base_pu) * sssc_ctrl.i_pu; digits = 4), " (limit 0.01)")
 
-# Reading aid (Example 4.3): the TCSC reaches the 35-MW target within its
-# deadband (x moves from 0.20 down to about 0.07 pu, `converged = true`),
-# the SSSC pins at its injectable voltage with the flow stuck near
-# 28.6 MW: its whole window is $\pm 0.033$ pu at this loading. The SSSC
-# reports the miss honestly as `at_limit` instead of pretending
-# convergence.
+# The TCSC reaches 35 MW (x goes from 0.20 to about 0.07 pu). The SSSC stops at
+# its voltage limit near 28.6 MW, its window is only $\pm 0.033$ pu here.
 #
-# **Example 4.4: in range, with the generic element view.** IN range, the
-# converter devices are ordinary voltage/flow controllers: with a rating
-# that never binds, the STATCOM settles into the same deadband as the
-# classical constant-Q controller (back on the sag corridor of
-# Example 4.1). All registered devices describe themselves through one
-# generic view, `controllableElements`:
-# element, device, actuator with its LIVE range (for the STATCOM that is
-# $\pm V \cdot S_{max}$ of the last solved operating point, not the
-# nameplate), target, and status:
+# **Example 4.4: in range, with the generic element view.** With a large rating
+# the STATCOM behaves like the plain Q controller. `controllableElements` lists
+# all registered devices with target, status and the range at the solved point
+# (for the STATCOM $\pm V \cdot S_{max}$):
 
 ## uses: build_sag_corridor (warm-up cell)
 ok_net = build_sag_corridor("tour_facts_inrange"; with_machine = true)
@@ -847,14 +684,10 @@ println("Bus Load, voltage Vm [pu]:")
 println("  target of the STATCOM:            0.95 (deadband +/- 0.001, the default)")
 println("  computed with control:            ", round(get_bus_vm_pu(ok_net, "Load"); digits = 4))
 
-# **Example 4.5: the combined device, a UPFC in one call.** A UPFC couples
-# an SSSC (series converter, line flow) and a STATCOM (shunt converter, bus
-# voltage) through one DC link. In the stationary model the series
-# injection is in quadrature with the line current and exchanges no active
-# power, so the DC link carries about zero and the pair decouples:
-# `addUpfcControl!` registers exactly that pair as ONE named device. Back
-# on the loop of Example 4.3 (diagram there), with the shunt converter's
-# machine added at M2:
+# **Example 4.5: a UPFC in one call.** A UPFC is an SSSC (line flow) and a
+# STATCOM (bus voltage) on one DC link. In this simple model the series voltage
+# is in quadrature with the current, so no active power crosses the DC link.
+# The loop of Example 4.3 with the shunt converter at M2:
 
 ## uses: build_facts_loop (warm-up cell)
 upfc_net = build_facts_loop("tour_facts_upfc")
@@ -869,30 +702,19 @@ for e in controllableElements(upfc_net)
   println("  row: ", e.device, " (", e.actuator, "), at_limit = ", e.at_limit)
 end
 
-# Reading aid (Example 4.5): one call, one composite name, but honestly TWO
-# result rows: each converter keeps its own actuator and its own `at_limit`
-# (here the series side reaches the 35-MW target while the 40-MVA shunt
-# rating cannot lift bus B to 0.99 pu and parks at its limit). What the
-# quadrature model does NOT have is series ACTIVE-power injection, the
-# phase-shifter degree of freedom a real UPFC feeds through its DC link;
-# independent P and Q steering of the line stays out of scope in Example 4.5.
+# Two rows in the result, one per converter. The series side reaches 35 MW, the
+# 40 MVA of the shunt side are not enough for 0.99 pu at bus B.
 #
-# **Example 4.6: the FULL UPFC, independent P and Q on one line.** Lifting the
-# quadrature restriction lets the series converter inject a voltage of
-# ARBITRARY phase. Its in-phase component (relative to the line current) now
-# carries active power `P_se`, which flows through the DC link and is
-# balanced by the shunt converter (`P_sh = -P_se`); that is the phase-shifter
-# degree of freedom, and it lets the line hold INDEPENDENT P and Q targets.
-# The full model needs the shunt at the SENDING bus of its line, so this uses
-# a small meshed corridor (the parallel `S->L` path lets the flow be steered):
+# **Example 4.6: the full UPFC.** Here the series voltage has any phase. Its
+# part in phase with the current carries active power `P_se`, which the shunt
+# converter takes from the network (`P_sh = -P_se`). That gives independent
+# targets for P and Q on the line. The shunt has to be at the sending bus:
 #
 # ```text
 #    S (slack) --- I ==[UPFC series]== J --- L (load)
 #                  |                            S ------------- L
 #            shunt converter at I               (parallel path)
 # ```
-#
-# `build_facts_mesh` is defined in the warm-up cell at the top.
 
 ## uses: build_facts_mesh (warm-up cell)
 full_net = build_facts_mesh("tour_facts_upfc_full")
@@ -910,16 +732,15 @@ println("  series voltage V_se, angle [deg]:               ", round(rad2deg(angl
 println("  series converter active power P_se [MW]:        ", round(u.p_se_mw; digits = 3), " (into the line)")
 println("  DC link, P_se + P_sh [MW]:                      ", round(u.p_se_mw + u.p_sh_mw; digits = 4), " (residual ", round(u.dc_residual_mw; digits = 4), ")")
 
-# the classical result tables report the UPFC too: the "Controllers" line
-# counts it and the "UPFC Control Summary" block shows its state
+# The result tables have a "UPFC Control Summary" block:
 
 ## uses: etime_full, full_net, result_full (Example 4.6)
 (@isdefined(etime_full) && @isdefined(full_net) && @isdefined(result_full)) || error("Run Example 4.6 first: it sets up etime_full, full_net, result_full.")
 calcNetLosses!(full_net)
 printACPFlowResults(full_net, etime_full, result_full.last_pf_iterations, 1e-8)
 
-# Forcing the series phase back to quadrature collapses onto Example 4.5's
-# behaviour: the in-phase component vanishes, P_se drops to zero.
+# With the series voltage forced to quadrature, `P_se` is zero as in
+# Example 4.5:
 
 ## uses: build_facts_mesh (warm-up cell)
 quad_net = build_facts_mesh("tour_facts_upfc_quad")
@@ -929,52 +750,33 @@ quad = addUpfcControl!(quad_net; model = :full, series_phase = :quadrature, from
 run_control!(quad_net; control_config = ControlConfig(max_outer_iterations = 80))
 println("quadrature-forced UPFC, series converter active power P_se [MW], computed: ", round(quad.upfc.p_se_mw; digits = 4), " (zero: no phase-shifter DOF)")
 
-# Reading aid (Example 4.6): the number that makes independent P and Q
-# possible is `P_se`, the active power the series converter pushes through
-# the DC link (nonzero here, exactly zero when forced to quadrature). The
-# line holds BOTH its P and its Q target at once, which the quadrature
-# composite of Example 4.5 cannot. First-cut honesty: the shunt runs on a
-# reactive setpoint (closed-loop shunt voltage regulation is a follow-up),
-# and the model converges for feasible, moderate flow targets; the
-# [FACTS Devices](https://welthulk.github.io/Sparlectra.jl/facts/) page
-# states the full limitation list.
+# The line of the full model holds P and Q at once. The shunt side runs on a
+# fixed Q setpoint, and the model converges for moderate flow targets. The
+# [FACTS Devices](https://welthulk.github.io/Sparlectra.jl/facts/) page lists
+# the limits of both models.
 #
-# The same devices are available declaratively, as named entries under
-# `control.controllers` in a configuration file (types `machine_voltage`
-# with `s_max_mva`, `series_reactance` with `v_inj_max_pu`, `upfc` with
-# `model: quadrature` or `model: full`); see the
-# [Control Framework](https://welthulk.github.io/Sparlectra.jl/control_framework/)
-# page. The full taxonomy (both UPFC models and their limitations) is on the
-# [FACTS Devices](https://welthulk.github.io/Sparlectra.jl/facts/) page;
-# `examples/others/exp_facts_limit_modes.jl` runs these contrasts as a
-# script, and the TCSC has its own
-# [notebook](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_series_compensation.ipynb).
+# In a configuration file the devices are entries under `control.controllers`
+# (types `machine_voltage`, `series_reactance`, `upfc`), see
+# [Control Framework](https://welthulk.github.io/Sparlectra.jl/control_framework/).
+# There is a script, `examples/others/exp_facts_limit_modes.jl`, and a
+# [TCSC notebook](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_series_compensation.ipynb).
 #
 # ## Chapter 5: N-1 contingency analysis
 #
-# Would the network survive the loss of any single branch? An N-1 batch
-# answers that by outaging every branch in turn and re-solving. The API
-# does the bookkeeping that is easy to get wrong: every case works on its
-# own copy of the SOLVED base case (warm start, the base net is never
-# mutated; a base case that does not converge even with the rescue
-# strategies leaves flat starts and a warning), and failures are REPORTED
-# per case, never thrown.
+# An N-1 batch takes out one branch after the other and solves again, starting
+# from the solved base case. The base net is not changed. A case that fails is
+# a row in the result, not an exception.
 #
-# **Example 5.1: an N-1 batch with a stranded spur.** The 7-bus ring of
-# the basic tour's Example 1.1 (diagram there) is too forgiving for a demo
-# (every single outage leaves a connected path), so we hang a two-bus spur
-# B8-B9 on a single line from B4:
+# **Example 5.1: an N-1 batch with a stranded spur.** The 7-bus ring of the basic
+# tour (Example 1.1 there) plus a spur of two buses at B4:
 #
 # ```text
-#  (ring of Example 1.1) B4 ------ B8 ------ B9
-#                                 6 MW      4 MW
+#  (7-bus ring) B4 ------ B8 ------ B9
+#                        6 MW      4 MW
 # ```
 #
-# Losing that line strands the PAIR as an island with a live
-# branch but no voltage reference, and the report has to say so instead of
-# crashing. (A single stranded bus would not do: `markIsolatedBuses!`
-# inside the batch marks buses without any in-service branch as isolated
-# and solves the rest, so a one-bus stub converges cleanly.)
+# Without the line B4-B8 the two buses have load but no generator. They go
+# dead, and the rest is solved.
 
 ## uses: build_ring7 (warm-up cell)
 net_n1 = build_ring7("tour_n1")
@@ -992,21 +794,15 @@ println(length(cases), " single-branch outage cases")
 results = runContingencies!(net_n1, cases; vm_min_pu = 0.95, vm_max_pu = 1.05)
 printContingencyResults(results)
 
-# Reading aid (Example 5.1), three things to check in the table:
+# Check in the table:
 #
-# - the `B_ACL_110_4_8` outage (the B4-B8 spur line) reports
-#   `converged NO` with `islanded: load-only, 10.0 MW load disconnected`:
-#   the B8-B9 pair loses its only feed and the case is a reported
-#   failure, not a crash;
-# - the ring outages converge, and the tight 0.95-pu floor flags the
-#   voltage sags an outage causes (the `V-viol` column counts the buses
-#   outside the band per case; the B1-B2 outage sags the ring to 0.86 pu);
-# - iterations stay small: every case starts from the solved base-case
-#   voltages (warm start), not from flat.
+# - `B_ACL_110_4_8` converged, but its note reads
+#   `islanded: buses B8, B9 cut off, 10.0 MW load disconnected`.
+# - `V-viol` counts the buses outside the band. The outage of B1-B2 pulls the
+#   ring down to 0.86 pu.
+# - Few iterations per case because of the warm start.
 #
-# The result rows are plain data, so post-processing is ordinary Julia:
-# rank the converged cases by their voltage sag and export everything as
-# CSV for a report or a spreadsheet:
+# The rows are plain data. The worst three by voltage, and a CSV export:
 
 ## uses: results (Example 5.1)
 @isdefined(results) || error("Run Example 5.1 first: it sets up results.")
@@ -1020,32 +816,23 @@ csv_n1 = joinpath(mktempdir(), "n1_results.csv")
 writeContingencyResultsCSV(csv_n1, results)
 println("CSV export: ", csv_n1, ", file size ", filesize(csv_n1), " bytes")
 
-# Two knobs worth knowing: `rescue_ladder = [:warm, :flat]` grants one
-# bounded flat-start retry per failed case (the solver's own rescue ladder is
-# deliberately NOT in this loop), and `generateN1Branches(net; include_transformers = false)`
-# restricts the case list to AC lines. Parallel circuits are disambiguated
-# as `name#branchIdx`; see
+# `rescue_ladder = [:warm, :flat]` gives a failed case one more try from a flat
+# start. `generateN1Branches(net; include_transformers = false)` takes only
+# lines. Parallel circuits are named `name#branchIdx`. See
 # [N-1 Contingency Analysis](https://welthulk.github.io/Sparlectra.jl/contingency/).
-# On a real case this batch is exactly what the threads in the next
-# chapter are for.
 #
 # ## Part II: Beyond
 #
 # ## Chapter 6: using your cores
 #
-# Independent work items (island solves, short-circuit fault sweeps, N-1
-# contingency batches) fan out over Julia THREADS since 0.9.10, gated by
-# `runtime.parallel.*` (default on). Threads are fixed at process start:
-# `julia --threads=auto` uses all cores, and without the flag everything
-# runs serially through the identical code path. First: how many do we
-# have right now?
+# Island solves, fault sweeps and N-1 batches run on Julia threads
+# (`runtime.parallel.*`, on by default). The number of threads is fixed at
+# start: `julia --threads=auto` takes all cores.
 
 println("this session runs on ", Threads.nthreads(), " Julia thread(s)")
 
-# **Example 6.1: a fault sweep, serial vs parallel.** The mechanics on a
-# fault sweep: eight feeder-fed rings of 500 buses each, every bus a
-# fault location, once serial and once parallel. The results must be
-# IDENTICAL: parallelism only changes the wall clock, never a number.
+# **Example 6.1: a fault sweep, serial vs parallel.** Eight rings of 500 buses,
+# a fault at every bus. Both runs must give the same numbers.
 #
 # ```text
 #  (grid k)
@@ -1077,38 +864,18 @@ println("  parallel:                         ", round(t_par * 1000; digits = 1))
 println("  speed-up serial / parallel [-]:   ", round(t_ser / t_par; digits = 2))
 println("result rows identical: ", isequal(sc_ser.rows, sc_par.rows))
 
-# Reading aid (Example 6.1): a notebook kernel starts with one Julia
-# thread unless `JULIA_NUM_THREADS` is set, so the factor here stays
-# modest. With one thread the parallel call falls back
-# to the very same serial function, so the two times differ only by
-# measurement noise (garbage collection, caches), in either direction. The
-# real effect wants your local
-# machine: `julia --threads=auto --project=.
-# examples/run_parallel_suite.jl` runs the three dedicated demos, island
-# solving (islands of 200 buses or more on their own threads), this fault sweep at
-# 8000 buses, and a full N-1 contingency batch on case1354pegase (measured
-# 71.7 s serial vs 17.6 s on 16 threads), each asserting serial/parallel
-# identity. The N-1 batch itself is chapter 5 (Example 5.1); on a large
-# case it is the prime customer of these threads.
+# A notebook kernel has one thread unless `JULIA_NUM_THREADS` is set. Then both
+# calls run the same serial code and the times differ only by noise. For a real
+# comparison run `julia --threads=auto --project=.
+# examples/run_parallel_suite.jl`: islands, this sweep with 8000 buses and the
+# N-1 batch of case1354pegase.
 
 
 # ## Where to go next
-#
-# The basic tour (Newcomer to Advanced) and the focused notebooks:
 #
 # - [Workshop tour, basic](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour.ipynb)
 # - [Slack types and short circuit](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_slack_short_circuit.ipynb)
 # - [Distributed slack](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_distributed_slack.ipynb)
 # - [Transformer taps](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_transformers.ipynb)
-# - [TCSC flow steering](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_series_compensation.ipynb)
 # - [State estimation](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_state_estimation.ipynb)
-#
-# And the documentation for going further:
-#
-# - [FACTS Devices](https://welthulk.github.io/Sparlectra.jl/facts/)
-# - [Control Framework](https://welthulk.github.io/Sparlectra.jl/control_framework/)
-# - [Remote Voltage Control](https://welthulk.github.io/Sparlectra.jl/remote_voltage_control/)
-# - [HVDC Back-to-Back](https://welthulk.github.io/Sparlectra.jl/hvdc_back_to_back/)
-# - [State Estimation](https://welthulk.github.io/Sparlectra.jl/state_estimation/)
-# - [N-1 Contingency Analysis](https://welthulk.github.io/Sparlectra.jl/contingency/)
 # - [Feature Matrix](https://welthulk.github.io/Sparlectra.jl/feature_matrix/)

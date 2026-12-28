@@ -4,44 +4,25 @@ EditURL = "../lit/workshop_apslf.jl"
 
 # APSLF in Sparlectra: series solver, convergence radius, hybrid start
 
-> **Level: Intermediate**, after the [basic tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour/). The theory of the analytic power-series load flow (APSLF) and the raw solver have their own workshop in [AnalyticLoadFlow.jl](https://github.com/Welthulk/AnalyticLoadFlow.jl); this chapter is the complement from the network side: the same solver used on a Sparlectra model, through the configuration, with the diagnostics a run reports.
+> **Level: Intermediate**, after the [basic tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour/). The theory and the raw solver have their own workshop in [AnalyticLoadFlow.jl](https://github.com/Welthulk/AnalyticLoadFlow.jl). Here the solver runs on a Sparlectra model.
 
-Newton-Raphson answers the power-flow equations by iterating from a
-start value. APSLF answers them without one: the bus voltages are
-written as a power series $V(s)$ in an embedding parameter $s$, the
-coefficients follow from a recursion on the admittance matrix, and the
-solution is the series evaluated at $s = 1$ (through Padé approximants
-rather than a plain Taylor sum). Three things follow for daily work,
-and this chapter shows each of them on a network you can inspect:
+Newton-Raphson iterates from a start value. APSLF (analytic power-series load
+flow) needs none: it writes the bus voltages as a power series $V(s)$, gets the
+coefficients from a recursion on the admittance matrix and evaluates the series
+at $s = 1$ with Padé approximants.
 
-1. **No start value, no divergence.** The series either converges at
-   $s = 1$ or it does not; there is no "wrong basin" and no damping to
-   tune (Part 1).
-2. **A margin comes for free.** The distance of the nearest Padé pole
-   to $s = 1$ (`dmin`, the APSLF convergence radius) shrinks as the
-   network approaches its loadability limit, so one solve carries its
-   own stress indicator (Part 2).
-3. **A start value for Newton.** Where Newton is still wanted (with
-   controllers, or for a polished result), the series solution is the
-   best start value there is (Part 3).
+1. Part 1 solves the same network with both solvers.
+2. Part 2 uses the distance of the nearest Padé pole to $s = 1$ (`dmin`) as a
+   margin to the loadability limit.
+3. Part 3 uses the series as start value for Newton.
 
-Nothing here needs an extra installation: AnalyticLoadFlow.jl is a
-dependency of Sparlectra, and `power_flow.solver = apslf` in the
-configuration switches a run over to it. Sparlectra 1.2.1 needs
-AnalyticLoadFlow 0.11.0 or newer and refuses to load with an older one.
+AnalyticLoadFlow.jl is installed with Sparlectra. `power_flow.solver = apslf`
+switches a run over to it.
 
 ## Warm-up and shared helpers
 
-Julia compiles each function on first use. This cell loads the
-packages and defines what the parts share (the network builder, the
-small helpers and the two run configurations), so any part can run on
-its own after it; a code cell that uses a name from another cell says so
-in a comment. Its last line, `warmup()`, runs every path the parts
-exercise once with the output discarded (both solvers, the series order
-and radius options, the hybrid start, the case import), so nothing
-stalls mid-workshop; its code is in `workshops/lit/warmup/workshop_apslf.jl`
-of the package. How long the warm-up takes depends on the machine; every later cell
-then runs without compile pauses.
+Run this cell first, then any part. `warmup()` compiles everything once and
+takes a while.
 
 ````@example workshop_apslf
 using Sparlectra
@@ -103,21 +84,9 @@ warmup()
 
 ## Part 1: the same network, two solvers
 
-The study network is the 7-bus ring of the basic tour (B1 carries the
-grid connection, B3 a generator, the diagonals are the cross-ties B2-B5
-and B3-B6). It has no controllers, which matters: APSLF runs the whole
-solve inside the series, so the outer control loop (taps, Q(U)) has no
-place in it; Sparlectra rejects such a network for the APSLF solver
-instead of silently ignoring the controllers (Part 3 shows that).
-
-`build_ring7` is defined in the warm-up cell at the top.
-
-Two configurations, identical except for the solver, are defined in the
-warm-up cell as well: `cfg_nr` selects the rectangular Newton solver,
-`cfg_apslf` the series, and both share the output settings `quiet`.
-`run_sparlectra` takes the whole run from one `SparlectraConfig`:
-solver choice, control loop, output. The console summary is switched
-off because the chapter prints its own comparisons.
+The network is the 7-bus ring of the basic tour, without controllers.
+`cfg_nr` selects the rectangular Newton solver, `cfg_apslf` the series;
+everything else is the same.
 
 ````@example workshop_apslf
 # uses: build_ring7, cfg_apslf, cfg_nr (warm-up cell)
@@ -128,10 +97,7 @@ res_ap = run_sparlectra(net=build_ring7("ring7 APSLF"), config=cfg_apslf)
 (res_nr.outcome, res_ap.outcome)
 ````
 
-Both runs report the same outcome symbol. The result object carries the
-solved net; the bus voltages of the two solves agree to solver
-tolerance, which is the first thing to check whenever a second solver
-enters a workflow:
+Both report the same outcome. The voltages agree to solver tolerance:
 
 ````@example workshop_apslf
 # uses: bus_va, bus_vm (warm-up cell); res_ap, res_nr (Part 1: the same network, two solvers)
@@ -143,11 +109,9 @@ println("ring7, bus voltages of the NR solve against the APSLF solve, all 7 buse
 @printf("  max |ΔVa|, voltage angle difference [deg]:     %.2e\n", max_dva)
 ````
 
-What differs is how the two got there. `iterations` counts Newton steps
-for the rectangular solver; for APSLF it counts the outer passes of the
-solver (one for a plain solve, more when reactive limits switch a
-machine, see Part 2), because the series itself has no iterations. The
-APSLF run additionally reports its convergence radius:
+`iterations` counts Newton steps for the rectangular solver. For APSLF it
+counts outer passes, one for a plain solve and more when a machine reaches a
+Q-limit. APSLF also reports the convergence radius:
 
 ````@example workshop_apslf
 # uses: res_ap, res_nr (Part 1: the same network, two solvers)
@@ -161,20 +125,15 @@ println("ring7, solver effort and result:")
 @printf("  APSLF, Padé margin dmin [-] (nearest pole at bus %d): %.2f, level %s\n", apslf_status.apslf_convergence_bus, apslf_status.apslf_convergence_radius, apslf_status.apslf_convergence_level)
 ````
 
-Reading aid: `dmin` is the distance of the nearest Padé pole to the
-evaluation point $s = 1$. A pole AT $s = 1$ would mean the series cannot
-represent the solution there (the network has no solution, or the
-approximant is defective); the further away the pole, the more
-comfortably the solution sits inside the convergence region. The level
-(`GRN`/`YEL`/`RED`) is AnalyticLoadFlow's traffic light on that distance.
-Part 2 shows what moves it.
+A pole at $s = 1$ would mean that the series cannot represent the solution.
+The farther away, the better. The level (`GRN`/`YEL`/`RED`) is
+AnalyticLoadFlow's rating of that distance.
 
 ### The series order
 
-The one numerical knob of the solver is the number of series
-coefficients (`power_flow.apslf.order`, default 24). Too few and the
-Padé approximant has not settled; more than needed costs time and
-nothing else. The mismatch after the solve shows where the plateau is:
+`power_flow.apslf.order` (default 24) is the number of series coefficients.
+With too few the Padé approximant has not settled, more than needed only costs
+time. Look at the mismatch:
 
 ````@example workshop_apslf
 # uses: build_ring7, quiet (warm-up cell)
@@ -191,23 +150,14 @@ for (order, mismatch, ok) in order_table
 end
 ````
 
-On a lightly loaded ring the plateau is reached early. Stressed
-networks (large angles, low voltages) need more coefficients, which is
-exactly the situation where `dmin` is small; the two knobs are read
-together in Part 2.
+On this lightly loaded ring a low order is enough. Stressed networks need
+more.
 
 ## Part 2: the convergence radius as a loadability margin
 
-Scaling every load of the ring by a factor $\lambda$ (the `lambda`
-keyword of `build_ring7`; loads are aggregated onto the buses when they
-are added, so the scaling happens at build time) walks the network
-towards its loadability limit (the "nose" of the PV curve). Newton
-reports that limit only by failing; APSLF reports it in advance
-through `dmin`, because the nearest Padé pole moves towards $s = 1$ as
-the solution branch approaches the fold.
-
-`scaled_ring7(lambda)`, the ring with every load scaled by $\lambda$, is
-defined in the warm-up cell at the top.
+All loads of the ring are scaled by $\lambda$ until the network reaches its
+loadability limit, the nose of the PV curve. Newton only fails there. With
+APSLF the nearest pole moves towards $s = 1$ before that.
 
 ````@example workshop_apslf
 # uses: bus_vm, cfg_apslf, cfg_nr, scaled_ring7 (warm-up cell)
@@ -227,19 +177,14 @@ for row in margin_table
 end
 ````
 
-Reading aid: as $\lambda$ grows, the lowest voltage falls and `dmin`
-shrinks. The level turns `YEL` at $\lambda = 3.5$, where Newton still
-solves, and `RED` at $\lambda = 4.0$, past the fold, where neither
-solver converges; the difference is that APSLF told you it was coming. In a run log or on the
-Web UI runs page this is the line `APSLF radius`, reported next to the
-Jacobian condition number of a Newton run.
+The lowest voltage falls and `dmin` shrinks. The level is `YEL` at
+$\lambda = 3.5$, where Newton still solves, and `RED` at $\lambda = 4.0$, where
+neither solver converges. The run log and the Web UI show the value as
+`APSLF radius`.
 
-The row before the fold shows the other use of the margin. At that
-load the default order no longer reaches the tolerance while Newton
-still converges: the pole has come close enough to $s = 1$ that 24
-coefficients do not settle the Padé approximant. The `YEL` level with
-a non-converged run is the signal to raise the order before anything
-else is changed:
+At $\lambda = 3.5$ the default order does not reach the tolerance, 24
+coefficients are not enough so close to the pole. A run at `YEL` that does not
+converge needs a higher order first:
 
 ````@example workshop_apslf
 # uses: quiet, scaled_ring7 (warm-up cell); margin_table (Part 2: the convergence radius as a loadability margin)
@@ -254,19 +199,12 @@ println("  outcome:                                   ", r_yel.outcome)
 @printf("  Padé margin dmin [-] (nearest pole at bus %d): %.3f, level %s\n", st_yel.apslf_convergence_bus, st_yel.apslf_convergence_radius, st_yel.apslf_convergence_level)
 ````
 
-The radius evaluation costs about as much as the solve itself: for
-every non-slack bus it forms the Padé denominator and finds its roots,
-one small eigenvalue problem per bus. On a large network it can be
-switched off with `power_flow.apslf.convergence_radius: false`; the
-status line then says so in place of `dmin` and keeps only the series
-radius R, a root test on the coefficients without an eigenvalue problem.
+The radius costs about as much as the solve, one small eigenvalue problem per
+non-slack bus. `power_flow.apslf.convergence_radius: false` switches it off;
+the status line then only has the series radius R.
 
-Two reading rules for `dmin`. It is a heuristic continuation margin,
-not a stability certificate: Padé approximants can produce spurious
-poles, so a `dmin` you want to rely on should be checked against a
-second order (Part 1's table shows how cheap that is). And a
-non-converged run at `YEL` is a truncation signal, not a loadability
-verdict; raise the order first, as shown above.
+`dmin` is a heuristic. Padé approximants can have spurious poles, so check an
+important value with a second order.
 
 ````@example workshop_apslf
 # uses: build_ring7, quiet (warm-up cell)
@@ -277,20 +215,14 @@ println("ring7, APSLF status line without radius evaluation: ", Sparlectra.recta
 
 ### Reactive limits under APSLF
 
-A generator that would leave its reactive band cannot stay a PV bus.
-The rectangular solver switches such a machine to PQ at the binding
-limit inside its active-set loop; APSLF does the same in its own outer
-passes (the `iterations` count of Part 1). AnalyticLoadFlow compares the
-injection of a bus with the band, so Sparlectra hands it the generator
-band minus the reactive load of the bus. The clamps the solver reports go
-into the net's Q-limit log, and after the solve the limit status checks
-every regulated machine against its band: the result table, the limit
-status and the Q-V check judge an APSLF run like a Newton run. The
-shipped `sp_case118` (a synthetic case with the cardinalities of the
-IEEE 118-bus system: 118 buses, 186 branches, 54 generators, of which
-a good third are synchronous condensers with tight reactive bands) has
-several machines at their limits in the base case (`clamped(net)`, the
-sorted list of machines at a Q-limit, is defined in the warm-up cell):
+A machine at its Q-limit becomes PQ. The rectangular solver does this in its
+active-set loop, APSLF in its outer passes. AnalyticLoadFlow compares the bus
+injection with the band, so Sparlectra passes it the generator band minus the
+reactive load of the bus. The limit check after the solve is the same for both
+solvers.
+
+`sp_case118` is a synthetic case with 118 buses, 186 branches and 54
+generators. Several machines are at a limit in the base case:
 
 ````@example workshop_apslf
 # uses: cfg_apslf, cfg_nr, clamped (warm-up cell)
@@ -307,18 +239,15 @@ println("sp_case118, final state per solver              NR          APSLF")
 @printf("  APSLF, Padé margin dmin [-] (nearest pole at bus %d): %.2f, level %s\n", st118.apslf_convergence_bus, st118.apslf_convergence_radius, st118.apslf_convergence_level)
 ````
 
-Both runs end with 10 machines at a Q-limit, the limit status `ok` and
-the stability check `ok`. The next cell compares the two clamp sets and
-the voltages, and shows two machines where the bus load matters: bus 4
-(generator band -15 .. 25 MVAr, bus Q load 23 MVAr) and bus 85 (band
--10 .. 10 MVAr, bus Q load 11 MVAr) end at their Qmax of 25 and 10 MVAr,
-with a bus injection of 2 and -1 MVAr. AnalyticLoadFlow sees only the
-injection, which lies well inside the generator band; only the band
-shifted by the load clamps these two machines. A case with many machines
-near their limits can have more than one valid limit configuration (the
-Q-limit strategy question of the [control chapter](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour_control/));
-when two solvers disagree on such a case, the run log's Q-limit block is
-where to look.
+Both runs have 10 machines at a limit and both checks are `ok`. The next cell
+compares the two sets and shows two machines where the bus load matters. Bus 4
+(band -15 .. 25 MVAr, load 23 MVAr) and bus 85 (band -10 .. 10 MVAr, load
+11 MVAr) end at Qmax, while their bus injections of 2 and -1 MVAr are well
+inside the band.
+
+A case with many machines near their limits can have more than one valid
+solution. If two solvers disagree, look at the Q-limit block of the run log and
+at [Q-limit switching](https://welthulk.github.io/Sparlectra.jl/q_limit_switching_strategy/).
 
 ````@example workshop_apslf
 # uses: bus_vm, clamped (warm-up cell); r118_ap, r118_nr (Reactive limits under APSLF)
@@ -337,12 +266,9 @@ end
 
 ## Part 3: the series as a start value for Newton
 
-Where a Newton solve is wanted after all, the series solution is the
-start value with the shortest way to go. `power_flow.apslf_start.enabled`
-keeps the rectangular solver as the executing solver and runs one APSLF
-solve (order `apslf_start.order`, default 40) ahead of it as the start
-value generator. On the stressed ring from Part 2 that shortens the
-Newton run from the flat start visibly:
+With `power_flow.apslf_start.enabled` the rectangular solver does the solve and
+one APSLF run (`apslf_start.order`, default 40) provides the start value. On
+the stressed ring this saves Newton iterations:
 
 ````@example workshop_apslf
 # uses: cfg_nr, quiet, scaled_ring7 (warm-up cell)
@@ -355,24 +281,15 @@ println("  from flat start:   ", r_flat.outcome, ", Newton iterations: ", r_flat
 println("  from APSLF start:  ", r_hyb.outcome, ", Newton iterations: ", r_hyb.iterations)
 ````
 
-The hybrid start is also what the automatic rescue ladder of a
-contingency batch reaches for when a warm start fails
-(`contingency.rescue_ladder`), and what the Web UI offers as
-"APSLF start" next to the solver choice.
+The rescue steps of a contingency batch use the same start
+(`contingency.rescue_ladder`), and the Web UI has it as "APSLF start".
 
 ### Networks with controllers: the series as the start value
 
-The series solves the algebraic power-flow equations and nothing else.
-Outer-loop controllers (tap changers with a voltage target, Q(U)
-characteristics, remote voltage control) change the model between
-solves, so with `power_flow.solver = apslf` they stay inactive: the run
-solves the static setpoints and one warning in the log names how many
-controllers were left out. The shipped `sp_case14` carries a tap
-controller. To solve it with the controller active, the hybrid start of
-Part 3 is the way to use the series: the controllers run
-in the rectangular outer loop, the series only supplies the start value,
-and the network solves with the tap controller active. The
-configuration is repeated here so this cell runs on its own:
+With `power_flow.solver = apslf` tap changers, Q(U) characteristics and remote
+voltage control stay inactive. The run solves the fixed setpoints and one
+warning says how many controllers were left out. To use the series with
+controllers, take the hybrid start. `sp_case14` has a tap controller:
 
 ````@example workshop_apslf
 # uses: quiet (warm-up cell)
@@ -388,18 +305,7 @@ println("  Newton iterations, last pass / all passes: ", cr14.last_pf_iterations
 
 ## Summary
 
-- `power_flow.solver: apslf` solves a Sparlectra network by the
-  analytic power series; the result carries the same status contract as
-  a Newton run (outcome, mismatch, Q-limit log, result table).
-- `power_flow.apslf.order` is the one numerical knob; the mismatch
-  plateau shows when it is high enough.
-- The convergence radius `dmin` is a loadability margin that comes with
-  every solve; read it before raising the order or blaming the data.
-- `power_flow.apslf_start.enabled` uses the series as the start value
-  of the rectangular solver, which is the way to combine it with
-  controllers.
-
-The equivalent YAML for a configuration file:
+The same settings in a configuration file:
 
 ```yaml
 power_flow:
@@ -412,6 +318,6 @@ power_flow:
     order: 40
 ```
 
-See [Power Flow Configuration](https://welthulk.github.io/Sparlectra.jl/powerflow_configuration/) for every key and the
-[AnalyticLoadFlow.jl workshop](https://github.com/SOPTIM/AnalyticLoadFlow.jl) for the theory, the recursion by hand, and the raw solver API.
+All keys are in [Power Flow Configuration](https://welthulk.github.io/Sparlectra.jl/powerflow_configuration/), the theory is in the
+[AnalyticLoadFlow.jl workshop](https://github.com/Welthulk/AnalyticLoadFlow.jl).
 

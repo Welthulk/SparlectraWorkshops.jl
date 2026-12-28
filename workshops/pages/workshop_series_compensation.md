@@ -4,34 +4,18 @@ EditURL = "../lit/workshop_series_compensation.jl"
 
 # FACTS flow control: from the TCSC to the UPFC
 
-> **Level: Expert**, companion of the advanced tour's FACTS chapter.
-> Covers the series-reactance controller (TCSC) and builds up to the full
-> **UPFC** (unified power flow controller), including the DC-link-coupled
-> model that steers a line's active and reactive flow independently.
+> **Level: Expert**, goes with the FACTS chapter of the advanced tour.
 
-In a meshed AC network, power does not follow contracts, it follows
-impedance: parallel paths split the transfer in inverse proportion to
-their reactances. A TCSC (thyristor controlled series capacitor) exploits
-exactly that lever: a variable series reactance in one line steers how
-much flow that corridor carries. In this notebook you build a small loop
-network with [Sparlectra.jl](https://github.com/Welthulk/Sparlectra.jl),
-watch the natural flow split, and then let the
-`SeriesReactanceControl` outer-loop controller move the split onto a
-target, including the honest failure mode when the target is out of
-reach.
+In a meshed network parallel paths share the flow by their reactances. A TCSC
+(thyristor controlled series capacitor) changes the reactance of one line and
+so the flow on it. Here the `SeriesReactanceControl` controller brings a line
+to a flow target in a small loop network. The second half does the same with a
+UPFC, which controls P and Q of a line at the same time.
 
 ## Warm-up and shared helpers
 
-Julia compiles each function on first use. This cell loads the package
-and defines what the examples share (the network builders of all
-examples), so any example can run on its own after it; a code cell that
-uses a name from another cell says so in a comment. Its last line,
-`warmup()`, runs every path the notebook exercises once (the power-flow
-solver, the outer control loop with a series-reactance controller, the
-result tables, both UPFC models), so nothing stalls mid-study; its code
-is in `workshops/lit/warmup/workshop_series_compensation.jl` of the package.
-How long the warm-up takes depends on the machine; every later cell then runs without
-compile pauses.
+Run this cell first, then any example. `warmup()` compiles everything once and
+takes a while.
 
 ````@example workshop_series_compensation
 using Sparlectra
@@ -83,9 +67,8 @@ warmup()
 
 ## Why a series reactance steers flow
 
-Every branch enters the power flow through its admittance matrix (see the
-[Branch Model](https://welthulk.github.io/Sparlectra.jl/branchmodel/)
-page for the derivation):
+The admittance matrix of a branch (see
+[Branch Model](https://welthulk.github.io/Sparlectra.jl/branchmodel/)):
 
 ```math
 Y_{br} = \begin{bmatrix}
@@ -97,28 +80,19 @@ Y_{br} = \begin{bmatrix}
 \qquad y_{ser} = \frac{1}{R + jX},
 ```
 
-with $N = 1$ for lines. The TCSC acts purely through $X$ inside
-$y_{ser}$: every accepted controller step changes one branch stamp and
-the outer loop re-stamps the Y-bus before the next solve.
-
-For a lossless line the transfer relation
+with $\tau = 1$ and $\phi = 0$ for lines. The TCSC only changes $X$. For a
+lossless line
 
 ```math
 P_{12} = \frac{V_1 V_2}{X}\,\sin(\delta_1 - \delta_2)
 ```
 
-says that a lower series reactance carries more power at a given angle
-difference. In a loop, flow redistributes between the parallel paths
-according to their reactance ratio, which is exactly what we are about
-to watch.
+so a smaller $X$ carries more power at the same angle.
 
 ## A loop network with two corridors
 
-**Example 1: the natural flow split.** 80 MW travel from source `A` to
-sink `B` over two parallel corridors.
-Corridor 2 (`A` to `M2` to `B`, the lower one in the diagram) has twice
-the reactance of corridor 1, so it naturally carries only one third of
-the transfer.
+**Example 1: the natural flow split.** 80 MW flow from `A` to `B` over two
+corridors. Corridor 2 has twice the reactance and carries one third.
 
 ```text
          +---- M1 ----+      corridor 1: x = 0.10 per line
@@ -127,8 +101,6 @@ the transfer.
  (slack) |            |
          +---- M2 ----+      corridor 2: x = 0.20 per line (TCSC on A-M2 from Example 2)
 ```
-
-`build_loop` (this network) is defined in the warm-up cell at the top.
 
 ````@example workshop_series_compensation
 # uses: build_loop (warm-up cell)
@@ -139,20 +111,13 @@ println("natural split, active power flow at the sending end [MW]:")
 @printf("  corridor 2, line A->M2:  %.2f\n", get_branch_p_from_to_mw(net, "A", "M2"))
 ````
 
-Reading aid (Example 1): the 2:1 reactance ratio produces the 2:1 flow
-split, independent of any thermal ratings: the low-reactance corridor
-attracts the flow.
-
 ## Attach the TCSC and steer the split
 
-**Example 2: steering the split onto a target.**
-`addSeriesReactanceControl!` registers the controller on the line from
-`A` to `M2`, continuing on the Example 1 network (diagram above).
-The target of 35 MW needs a visible reactance move: the
-outer loop measures the branch flow after each converged solve, steps
-`x_pu` via secant iteration (the first step is a bounded probe, because
-the sign of $dP/dX$ depends on the network), and stops inside the
-0.5 MW default deadband.
+**Example 2: a flow target.** `addSeriesReactanceControl!` puts the controller
+on the line `A` to `M2` with a target of 35 MW. After each solve the outer loop
+changes `x_pu` by a secant step until the flow is within the deadband (0.5 MW
+by default). The first step is a small probe, because the sign of $dP/dX$
+depends on the network.
 
 ````@example workshop_series_compensation
 # uses: net (Example 1)
@@ -168,9 +133,8 @@ println("line A->M2 with TCSC:")
 println("  controller status:                   ", ctrl.status)
 ````
 
-The controller row from the last control run (Example 2) and the generic
-controllable-element view carry the shared vocabulary (actuator, range,
-quantity, target) that all outer controllers report:
+All outer controllers report their actuator, range, quantity and target in the
+same form:
 
 ````@example workshop_series_compensation
 # uses: net (Example 1, Example 2)
@@ -189,10 +153,8 @@ for e in controllableElements(net)
 end
 ````
 
-The same information lands in the classical result tables: the "Controllers"
-line counts the TCSC, and the controlled A->M2 line carries the Ctrl = TCSC
-marker with its P target and status (the moved reactance is in the Series
-Reactance Control Summary of the Control footer).
+In the result tables the line `A` to `M2` has `Ctrl = TCSC` with target and
+status. The new reactance is in the Series Reactance Control Summary.
 
 ````@example workshop_series_compensation
 # uses: net (Example 1, Example 2); res (Example 2)
@@ -202,14 +164,11 @@ calcNetLosses!(net)
 printACPFlowResults(net, res.elapsed_s, res.iterations, 1e-8)
 ````
 
-## The honest limit
+## A target out of reach
 
-**Example 3: the honest limit.** Ask the same corridor for 70 MW, on a
-fresh copy of the Example 1 loop (diagram there), and the range
-`[0.02, 0.30]` is not enough: the reactance clamps at the capacitive
-end, the branch behaves
-as a fixed compensated line, and the controller reports `at_limit`
-instead of pretending convergence. The power flow itself stays valid.
+**Example 3: 70 MW on the same line.** The reactance stops at the lower end of
+`[0.02, 0.30]` and the controller reports `at_limit`.
+The power flow itself is valid.
 
 ````@example workshop_series_compensation
 # uses: build_loop (warm-up cell)
@@ -223,9 +182,7 @@ println("line A->M2 with TCSC, target out of reach:")
 println("  at_limit / converged:                ", ctrl2.at_limit, " / ", ctrl2.converged)
 ````
 
-In the classical result the honest limit is visible in the branch row: the
-A->M2 line's Ctrl status reads "at_limit_not_converged" instead of pretending
-convergence.
+In the tables the status of the line is `at_limit_not_converged`:
 
 ````@example workshop_series_compensation
 # uses: net2, res2 (Example 3)
@@ -236,14 +193,10 @@ printACPFlowResults(net2, res2.elapsed_s, res2.iterations, 1e-8)
 
 ## From series reactance to the UPFC
 
-The TCSC above steers flow by changing a series REACTANCE: its injected
-voltage is in quadrature with the line current, so it exchanges no active
-power. A UPFC (unified power flow controller) removes that restriction. It
-adds a SHUNT converter at one line end and couples the two converters
-through a DC link, so the SERIES converter may inject a voltage of ARBITRARY
-phase. The in-phase component now carries active power, balanced through the
-DC link by the shunt, and that is the extra degree of freedom: the line can
-hold INDEPENDENT active and reactive targets at once.
+The voltage of a TCSC is in quadrature with the line current, so it exchanges
+no active power. A UPFC (unified power flow controller) adds a shunt converter
+at one line end and couples both through a DC link. The series voltage can then
+have any phase, and the line can hold a P and a Q target at once.
 
 ```text
    bus i (from)      series converter        bus j (to)
@@ -254,11 +207,10 @@ hold INDEPENDENT active and reactive targets at once.
              === DC link ===   (couples the two converters)
 ```
 
-**Example 4: the quadrature composite (SSSC + STATCOM).** In the quadrature
-limit `P_se = 0`, the DC link idles, and the UPFC is exactly an SSSC on the
-branch plus a STATCOM at the bus. `addUpfcControl!` (default `model =
-:quadrature`) registers that pair as one device, on the loop of Example 1
-(diagram above) with a machine added at `M2` for the shunt converter:
+**Example 4: the quadrature model (SSSC + STATCOM).** With `P_se = 0` the UPFC
+is an SSSC on the branch plus a STATCOM at the bus. `addUpfcControl!` adds both
+as one device (`model = :quadrature`, the default). The network is the loop of
+Example 1 with a machine at `M2` for the shunt converter:
 
 ````@example workshop_series_compensation
 # uses: build_loop (warm-up cell)
@@ -274,9 +226,8 @@ for row in controllableElements(netu)
 end
 ````
 
-The classical result tables show the composite as its two sub-controllers:
-the series side under the TCSC/SSSC summary, the shunt side under the
-machine (STATCOM) summary, both counted on the "Controllers" line.
+The tables show the two parts separately, the series side as TCSC/SSSC and the
+shunt side as machine (STATCOM):
 
 ````@example workshop_series_compensation
 # uses: cr_u, netu, t_u (Example 4)
@@ -285,28 +236,20 @@ calcNetLosses!(netu)
 printACPFlowResults(netu, t_u, cr_u.last_pf_iterations, 1e-8)
 ````
 
-Reading aid (Example 4): one call, one composite name, but honestly TWO
-result rows, the series (SSSC) and the shunt (STATCOM), each with its own
-`at_limit`. Here the series side reaches its 35 MW target within the
-deadband, while the shunt side runs into its 40 MVA current limit and
-holds `B` at about 0.972 pu instead of 0.99 pu (Machine Voltage Control
-Summary). This is the whole device in the quadrature limit; it steers ONE
-line quantity plus the shunt voltage, but not independent P and Q.
+The series side reaches 35 MW within the deadband. The shunt side runs into its
+40 MVA current limit and holds `B` at about 0.972 pu instead of 0.99 pu. This
+model controls one line quantity and the shunt voltage, not P and Q
+independently.
 
-**Example 5: the full model, independent P and Q.** Lifting the quadrature
-restriction (`model = :full`) lets the series converter inject an
-arbitrary-phase voltage; the line then holds distinct P and Q targets, with
-the active part balanced across the DC link. The full model needs the shunt
-at the SENDING bus, so a small mesh (the parallel `S->L` path lets the flow
-be steered):
+**Example 5: the full model, independent P and Q.** With `model = :full` the
+series voltage can have any phase. The shunt must be at the sending bus, and
+the parallel path `S->L` gives the flow somewhere to go:
 
 ```text
    S (slack) --- I ==[UPFC series]== J --- L (load)
                  |                            S ------------- L
            shunt converter at I               (parallel path)
 ```
-
-`build_upfc_mesh` (this mesh) is defined in the warm-up cell at the top.
 
 ````@example workshop_series_compensation
 # uses: build_upfc_mesh (warm-up cell)
@@ -325,9 +268,8 @@ println("full UPFC on line I->J:")
 @printf("  DC-link residual |P_se + P_sh|, solved state [MW]: %.4f\n", f.dc_residual_mw)
 ````
 
-The classical result tables carry the whole picture: the "Controllers" line
-now counts the UPFC, and the "UPFC Control Summary" block reports the line
-P/Q targets vs achieved, the series voltage, and the DC-link residual.
+The UPFC Control Summary has the targets, the series voltage and the DC-link
+residual:
 
 ````@example workshop_series_compensation
 # uses: cr_f, netf, t_f (Example 5)
@@ -336,8 +278,7 @@ calcNetLosses!(netf)
 printACPFlowResults(netf, t_f, cr_f.last_pf_iterations, 1e-8)
 ````
 
-Forcing the series phase back to quadrature collapses P_se to zero, back to
-the Example 4 behaviour:
+With the phase forced to quadrature `P_se` goes to zero, as in Example 4:
 
 ````@example workshop_series_compensation
 # uses: build_upfc_mesh (warm-up cell)
@@ -350,23 +291,19 @@ println("UPFC on line I->J, series phase forced to quadrature:")
 println("  series converter active power P_se, final [MW]:   ", fq.upfc.p_se_mw)
 ````
 
-Reading aid (Example 5): the number that unlocks independent P and Q is
-`P_se`, the active power the series converter pushes through the DC link
-(nonzero here, exactly zero when forced to quadrature). First-cut honesty:
-the shunt runs on a reactive setpoint (closed-loop shunt voltage is a
-follow-up), and the model converges for feasible, moderate targets. The full
-limitation list and the phasor picture are on the FACTS Devices page.
+`P_se` is the active power over the DC link. It makes independent P and Q
+possible.
+
+Limits of the full model: the shunt has a fixed Q setpoint and does not control
+a voltage, and only feasible, moderate targets converge. The full list is on
+the FACTS page.
 
 ## Where to go next
 
-- [FACTS Devices](https://welthulk.github.io/Sparlectra.jl/facts/):
-  the device taxonomy (STATCOM, SVC, SSSC, TCSC, both UPFC models), the
-  limit-characteristic comparison, and the UPFC phasor picture.
+- [FACTS Devices](https://welthulk.github.io/Sparlectra.jl/facts/): all devices
+  and their limits
 - [Series Compensation (TCSC)](https://welthulk.github.io/Sparlectra.jl/series_compensation/):
-  the theory page, compensation degree, device versus model, and the
-  resonance guard.
-- [Control Framework](https://welthulk.github.io/Sparlectra.jl/control_framework/):
-  the outer loop all controllers share, and the uniform element view.
-- [Workshop tour](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour.ipynb):
-  all workshop examples in one notebook.
+  theory and the resonance guard
+- [Control Framework](https://welthulk.github.io/Sparlectra.jl/control_framework/)
+- [Workshop tour](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour.ipynb)
 

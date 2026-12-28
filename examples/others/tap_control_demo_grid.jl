@@ -46,8 +46,8 @@ function build_demo_net(demo_settings::Dict{String,Any})
   end
 
   addProsumer!(net = net, busName = "Slack", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.01, va_deg = 0.0, referencePri = "Slack")
-  addProsumer!(net = net, busName = "Load_LV", type = "ENERGYCONSUMER", p = -45.0, q = -12.0)
-  addProsumer!(net = net, busName = "Load_MV", type = "ENERGYCONSUMER", p = -28.0, q = -8.0)
+  addProsumer!(net = net, busName = "Load_LV", type = "ENERGYCONSUMER", p = 45.0, q = 12.0)
+  addProsumer!(net = net, busName = "Load_MV", type = "ENERGYCONSUMER", p = 28.0, q = 8.0)
 
   addPIModelTrafo!(net = net, fromBus = "Slack", toBus = "Grid_A", r_pu = 0.006, x_pu = 0.05, b_pu = 0.0, ratio = 1.0, shift_deg = 0.0, status = 1)
   addPIModelTrafo!(net = net, fromBus = "Grid_A", toBus = "Grid_B", r_pu = 0.004, x_pu = 0.035, b_pu = 0.0, ratio = 1.0, shift_deg = 0.0, status = 1)
@@ -118,7 +118,7 @@ function add_demo_controllers!(net::Net, trafos, demo_settings::Dict{String,Any}
     trafo = "T_PST",
     mode = :branch_active_power,
     target_branch = (String(get(pst, "target_branch_from", "Grid_B")), String(get(pst, "target_branch_to", "MV_B"))),
-    p_target_mw = get(pst, "p_target_mw", 20.0),
+    p_target_mw = get(pst, "p_target_mw", 32.0),
     control_ratio = false,
     control_phase = true,
     is_discrete = true,
@@ -133,7 +133,7 @@ function add_demo_controllers!(net::Net, trafos, demo_settings::Dict{String,Any}
     target_bus = String(get(schraeg, "target_bus", "Load_MV")),
     target_vm_pu = get(schraeg, "target_vm_pu", 1.0),
     target_branch = (String(get(schraeg, "target_branch_from", "MV_A")), String(get(schraeg, "target_branch_to", "MV_B"))),
-    p_target_mw = get(schraeg, "p_target_mw", 10.0),
+    p_target_mw = get(schraeg, "p_target_mw", 13.0),
     control_ratio = true,
     control_phase = true,
     is_discrete = true,

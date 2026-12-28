@@ -4,23 +4,17 @@ EditURL = "../lit/workshop_tour.jl"
 
 # The Sparlectra workshop tour
 
-This tour is the FIRST HALF of the Sparlectra workshop: install
-[Sparlectra.jl](https://github.com/Welthulk/Sparlectra.jl) once, warm the
-compiler up once, and then climb from the very first bus to the solver's
-control features in one session. The
-[ADVANCED tour](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour_advanced.ipynb)
-continues with the Expert and Beyond tiers (remote voltage control,
-HVDC, state estimation, FACTS, N-1, threads); the focused single-topic
-notebooks go deeper on individual chapters.
-
-After the warm-up (compilation happens there, everything after is fast)
-the chapters climb three tiers:
+The first half of the workshop with
+[Sparlectra.jl](https://github.com/Welthulk/Sparlectra.jl): from the first bus
+to tap control. The
+[advanced tour](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour_advanced.ipynb)
+goes on from there.
 
 **Newcomer**
-1. Your first network, built step by step
+1. Your first network
 
 **Beginner**
-2. Working with the model: trust, switching, editing, Q-limits
+2. Working with the model: switching, editing, Q-limits
 
 **Advanced**
 3. Slack types and short-circuit currents
@@ -29,16 +23,8 @@ the chapters climb three tiers:
 
 ## Warm-up and shared helpers
 
-Julia compiles each function on first use. This cell defines what the
-chapters share (the `using` clauses, the `solve!` helper and the network
-builders of all chapters), so any chapter can run on its own after it;
-a code cell that uses a name from another cell says so in a comment.
-Its last line, `warmup()`, runs every path the chapters exercise once
-(the Newton-Raphson solver, the result tables, model edits and the
-MATPOWER export, bus links, the IEC 60909 short circuit, the tap control
-loop and Q(U)), so nothing stalls mid-tour; its code is in
-`workshops/lit/warmup/workshop_tour.jl` of the package. How long the warm-up
-takes depends on the machine; every later cell then runs without compile pauses.
+Run this cell first, then any chapter. `warmup()` compiles everything once and
+takes a while.
 
 ````@example workshop_tour
 using Sparlectra
@@ -179,10 +165,8 @@ warmup()
 
 ## Chapter 1: your first network, built step by step
 
-**Example 1.1: a 7-bus ring, built and solved.** No input files, no
-configuration: a complete 110 kV network from scratch, validated,
-solved, and read. The network is seven buses in a ring with
-two cross-connections; `B1` carries the grid connection:
+**Example 1.1: a 7-bus ring.** Seven 110 kV buses in a ring with two
+cross-connections, the grid connection at `B1`:
 
 ```text
  (slack)
@@ -194,12 +178,10 @@ two cross-connections; `B1` carries the grid connection:
    B7 ---- B6 ---- B5 ------+
 ```
 
-Every Sparlectra model starts from a `Net` object; `baseMVA` is the
-system base power for all per-unit conversions. `addBus!` creates the
-electrical nodes (`vn_kV` nominal voltage, `vm_pu`/`va_deg` the solver's
-starting voltage). Note what is NOT declared here: the operational bus
-type (slack / PV / PQ) is derived later from the devices attached to
-each bus.
+A model starts with a `Net`; `baseMVA` is the base power for per unit.
+`addBus!` adds a node with its nominal voltage `vn_kV` and the start voltage.
+The bus type (slack, PV, PQ) is not set here, it follows from the devices at
+the bus.
 
 ````@example workshop_tour
 net1 = Net(name = "tour_first_pf", baseMVA = 100.0)
@@ -209,8 +191,8 @@ for i in 2:7
 end
 ````
 
-`addPIModelACLine!` connects buses with a line as a pi-equivalent branch
-in per-unit (`r_pu`, `x_pu`, and `b_pu` for the total charging):
+`addPIModelACLine!` adds a line as a pi-equivalent in per unit, `b_pu` is the
+total charging:
 
 ````@example workshop_tour
 # uses: net1 (Example 1.1)
@@ -226,10 +208,8 @@ addPIModelACLine!(net = net1, fromBus = "B2", toBus = "B5", r_pu = 0.009, x_pu =
 addPIModelACLine!(net = net1, fromBus = "B3", toBus = "B6", r_pu = 0.009, x_pu = 0.070, b_pu = 0.0, status = 1)
 ````
 
-Devices that consume or produce power are `addProsumer!` calls. The
-external network injection at `B1` references its OWN bus as the voltage
-reference; that is what makes `B1` the slack bus. The generator at `B3`
-feeds in 60 MW, the remaining buses carry loads (`p` in MW, `q` in MVar):
+Loads and generators are `addProsumer!` calls, `p` in MW, `q` in MVar. The
+injection at `B1` names its own bus as reference, which makes `B1` the slack:
 
 ````@example workshop_tour
 # uses: net1 (Example 1.1)
@@ -243,13 +223,9 @@ addProsumer!(net = net1, busName = "B6", type = "LOAD", p = 30.0, q = 10.0)
 addProsumer!(net = net1, busName = "B7", type = "LOAD", p = 20.0, q = 6.0)
 ````
 
-`validate!` checks the model for structural problems (unconnected buses,
-missing slack, inconsistent parameters) BEFORE any numerics run; make it
-a habit after every round of model edits. Then `runpf!` runs the
-rectangular Newton-Raphson solver (max iterations, tolerance, verbosity;
-status `0` means converged), `calcNetLosses!` derives branch flows and
-losses from the converged voltages, and `printACPFlowResults` prints the
-classical result tables:
+`validate!` checks the model before anything is calculated. `runpf!` is the
+Newton-Raphson solver (status `0` means converged), `calcNetLosses!` computes
+flows and losses, `printACPFlowResults` prints the tables:
 
 ````@example workshop_tour
 # uses: solve! (warm-up cell); net1 (Example 1.1)
@@ -260,42 +236,26 @@ etime, ite = solve!(net1)   ## solve! wraps exactly runpf! + calcNetLosses! (see
 printACPFlowResults(net1, etime, ite, 1e-8)
 ````
 
-Reading aid (Example 1.1): the slack at `B1` covers the difference
-between 155 MW of
-load, 60 MW of scheduled generation, and the network losses; all bus
-voltages stay near 1.0 pu. Loading a case from a FILE instead is one
-call through the framework workflow:
-`run_sparlectra(casefile = "case14.m", path = ...)` after
-`ensure_casefile("case14.m")`, which downloads the case on demand; the
-result carries the solved net as `result.net`.
+The slack covers 155 MW of load minus 60 MW of generation plus the losses. All
+voltages are near 1.0 pu.
 
-The same construction, packed into a function: later examples reuse
-this network (model editing in Examples 2.3 and 2.4, state estimation
-in the advanced tour).
+To load a case from a file, use `ensure_casefile("case14.m")`, which downloads
+it if needed, and `run_sparlectra(casefile = "case14.m", path = ...)`; the net
+is in `result.net`.
 
-`build_ring7` is defined in the warm-up cell at the top.
+Later examples get this ring from the helper `build_ring7`.
 
 ## Part II: Beginner
 
 ## Chapter 2: working with the model
 
-Solving once is the easy part. This chapter covers what day-to-day work
-actually consists of: judging how much the numbers can be trusted,
-editing and switching the model, exporting it, and letting the solver
-enforce reactive-power limits.
-
 ### How much can you trust these numbers?
 
-Every Newton iteration solves the linear system $J \, \Delta x = -F$ with
-the power-flow Jacobian $J$. The condition number $\kappa(J)$ measures how
-strongly that solve amplifies tiny perturbations: rounding, measurement
-noise in the input data, small parameter changes. The attainable relative
-accuracy in Float64 is roughly $\kappa \cdot 2 \cdot 10^{-16}$, so every
-power of ten in $\kappa$ costs one significant digit of the result.
-`condestJacobian(net)` estimates $\kappa_1$ at the operating point the net
-currently holds, on the same sparse Jacobian the solver factors.
-**Example 2.1: the condition number of the healthy ring.** First the
-solved 7-bus ring of Example 1.1 (diagram there):
+Each Newton iteration solves $J \, \Delta x = -F$. The condition number
+$\kappa(J)$ tells how much this solve amplifies small errors. The relative
+accuracy is about $\kappa \cdot 2 \cdot 10^{-16}$, so each power of ten costs
+one digit. `condestJacobian(net)` estimates $\kappa_1$ at the present state.
+**Example 2.1: the ring of Example 1.1.**
 
 ````@example workshop_tour
 # uses: net1 (Example 1.1)
@@ -303,14 +263,11 @@ solved 7-bus ring of Example 1.1 (diagram there):
 println("ring (Example 1.1), Jacobian condition number kappa_1 [-], estimated: ", round(condestJacobian(net1), sigdigits = 3))
 ````
 
-Reading aid (Example 2.1): around 45, excellent. Rule of thumb: below
-about $10^6$ well conditioned, around $10^{10}$ borderline, beyond
-$10^{14}$ numerically singular in Float64.
+About 45, very good. Below $10^6$ is fine, $10^{10}$ is borderline, beyond
+$10^{14}$ the matrix is numerically singular.
 
-The instructive part is how conditioning degrades when the physics
-degenerate, long before the solver visibly fails. **Example 2.2: a
-feeder with a degenerating stub.** Take a small feeder with a
-measurement stub at `B3` and make the stub line weaker in each round:
+**Example 2.2: a line that gets weaker.** The line to `B3` gets a larger
+reactance in each round:
 
 ```text
  (slack)
@@ -337,24 +294,15 @@ for x_weak in (0.08, 800.0, 8.0e6, 8.0e10)
 end
 ````
 
-Reading aid (Example 2.2): the solver converges in 4 iterations in
-every round, and
-`Vm(B3)` prints the same plausible 0.9938 each time. Nothing in the result
-table reveals that the last round sits at $\kappa \approx 10^{12}$, where
-only about 4 significant digits survive: the printed voltage is already at
-the edge of what the arithmetic can guarantee, and any sensitivity built
-on this Jacobian (voltage per tap step, voltage per MVar) is numerically
-meaningless. That is exactly what the estimate is for: the classic result
-log reports it as a `Jacobian cond.` line, and diagnose runs grade it with
-a plain-language verdict.
+Always 4 iterations and always 0.9938 pu at `B3`. Only the last column shows
+the problem: at $\kappa \approx 10^{12}$ only about 4 digits are good. The
+result log prints the estimate as `Jacobian cond.`.
 
 ### Editing, switching, exporting
 
-**Example 2.3: an edit round on the ring.** Model work is iterative:
-change a parameter, switch an element, remove one, validate, solve
-again; the stage is a fresh copy of the 7-bus ring of Example 1.1
-(diagram there). The dedicated helpers keep the bookkeeping
-consistent (branch indices, prosumer injections, isolated buses):
+**Example 2.3: an edit round on the ring.** Change a line, add a load, switch
+off a line, remove another one, then validate and solve. The helpers keep the
+indices and injections consistent:
 
 ````@example workshop_tour
 # uses: build_ring7, solve! (warm-up cell)
@@ -385,17 +333,13 @@ writeMatpowerCasefile(net_edit, case_out)
 println("MATPOWER export: ", case_out, ", file size ", filesize(case_out), " bytes")
 ````
 
-Reading aid (Example 2.3): removal helpers (`removeACLine!`, `removeTrafo!`,
-`removeProsumer!`, ...) mutate the net and can leave isolated buses
-behind; `markIsolatedBuses!` flags them for the solver and
-`clearIsolatedBuses!` deletes the safe ones. `removeBus!` deliberately
-only CHECKS removability. Re-validate after every edit round.
+Removing elements can leave isolated buses. `markIsolatedBuses!` marks them for
+the solver, `clearIsolatedBuses!` deletes the ones that can go. `removeBus!`
+only checks whether a bus can be removed.
 
-**Example 2.4: the node-level power trap.** One trap worth demonstrating
-(issue #323), still on the edited ring of Example 2.3: there are also
-NODE-level power helpers (`addBusLoadPower!`, `addBusGenPower!`). They
-edit report sums that NO solver reads; the solvers build their
-injections from the prosumer objects. So this "edit" changes nothing:
+**Example 2.4: the node-level power trap.** `addBusLoadPower!` and
+`addBusGenPower!` only change sums in the report. The solver takes the
+injections from the prosumers, so this changes nothing:
 
 ````@example workshop_tour
 # uses: solve! (warm-up cell); net_edit (Example 2.3)
@@ -414,12 +358,9 @@ println("  after addProsumer!(LOAD, 25 MW / 5 MVAr):        ", round(get_bus_vm_
 
 ### Reactive-power limits (PV to PQ switching)
 
-A voltage-regulating machine holds its bus voltage only while its
-reactive power stays inside `[qMin, qMax]`. When the solver hits a
-limit, it switches the bus from PV to PQ at the violated bound within
-the Newton iteration (the active-set strategy) and reports every event.
-**Example 2.5: a machine pinned at its Q-limit.** A three-bus chain, the
-regulating machine in the middle:
+A machine holds its voltage only within `[qMin, qMax]`. At a limit the solver
+switches the bus from PV to PQ and logs it. **Example 2.5: a machine at its
+Q-limit.**
 
 ```text
  (slack)
@@ -449,30 +390,18 @@ printQLimitLog(net_q)
 distributeBusResults!(net_q)
 ````
 
-Reading aid (Example 2.5): holding 1.05 pu at `Q2` would need more
-than the 5 MVar the
-machine may deliver, so the solver pins Q at `qMax` and lets the voltage
-float below the setpoint; the log names bus, iteration, and bound.
-`distributeBusResults!` pushes the solved bus totals back onto the
-individual prosumers; with several machines on one bus it redistributes
-water-filling style, so no unit leaves its Q range. The deep dive
-(enforcement modes, guards, oscillation handling) is on the
+1.05 pu would need more than 5 MVar, so Q stays at `qMax` and the voltage drops
+below the setpoint. `distributeBusResults!` writes the bus results back to the
+prosumers; several machines at one bus share Q within their limits. More on the
 [Q-limit strategy page](https://welthulk.github.io/Sparlectra.jl/q_limit_switching_strategy/).
 
 ### Opening one end of a line
 
-A breaker can open a single terminal while the other stays connected.
-The line then carries no through flow, but it does NOT disappear: seen
-from the closed bus it collapses to its exact pi reduction and keeps
-drawing its FULL charging (for realistic lines the two shunt arms act
-almost in parallel, so it is `g + jb`, not half of it), plus the small
-ohmic loss of the charging current. The voltage at the open end rises
-above the feeding bus, the classical Ferranti effect, and is reported as
-a branch result without adding a bus. **Example 2.6: the Ferranti rise,
-and why "fully disconnected" is the wrong model for it.** Three states of
-the same network: line closed, the breaker at the B end open, and the
-line treated as completely disconnected. The second corridor to `C` keeps
-the system solvable in every state, so the states are comparable:
+A line open at one end carries no through flow but still draws its full
+charging `g + jb` from the closed end. The voltage at the open end rises
+(Ferranti effect); it is reported with the branch. **Example 2.6: closed, open
+at one end, fully disconnected.** The line to `C` keeps the net solvable in all
+three states:
 
 ```text
          (slack)
@@ -531,35 +460,21 @@ println("  slack A, reactive power supplied [MVAr]:              ", round(q_slac
 println("  change of the slack Q, state 2 -> state 3 [MVAr]:     ", round(q_slack_off - q_slack_open; digits = 1), "   charging draw gone from the balance")
 ````
 
-Reading aid (Example 2.6): in state 2 the classical tables carry the
-whole story: the branch row is marked `open@to` with the open-end
-voltage, the header counts it under `Open terminals`, and the isolated
-bus `B` shows the Ferranti voltage (1.0775 pu) in its V columns, flagged
-`open-end` because it is a branch RESULT (`open_end_vm_pu`) measured at
-the open breaker, not a solved bus voltage. State 3 is the modeling trap
-the feature exists for: treating the one-sided opening as a full
-disconnect hides roughly 93 MVAr of charging draw from the reactive
-balance and erases the Ferranti overvoltage a protection engineer would
-care about. The full story, including the Schur reduction and why it is
-the full charging, is on the branch-model docs page under "One-sided open
-branches"; the runnable twin is `exp_open_terminal_line.jl`.
+In state 2 the branch row is marked `open@to`. Bus `B` shows 1.0775 pu with the
+flag `open-end`: that is a result of the branch, not a solved bus voltage.
+State 3 loses about 93 MVAr of charging and the overvoltage, so do not model an
+open end as a disconnected line. More on the branch-model page of the
+documentation and in `exp_open_terminal_line.jl`.
 
 ### Links: connections without impedance
 
-A link (`addLink!`) models a busbar coupler or sectionalizer: a closed
-switch between two buses. It is NOT a branch. It has no impedance, it is
-never stamped into the Y-bus, and it never appears in the branch table.
-Instead the solver contracts every cluster of buses joined by closed
-links onto one representative bus before the Y-bus is built, so all
-linked buses share one voltage by construction. (Do not confuse these
-links with the HVDC "Link" rows of the advanced tour's chapter 2: a bus
-link is a switch, an HVDC link is a converter pair.)
+A link (`addLink!`) is a closed switch between two buses, like a busbar
+coupler. It has no impedance and is not in the Y-bus. The solver merges the
+linked buses into one, so they have the same voltage. The HVDC "Link" rows of
+the advanced tour are something else.
 
-Because the link has no admittance, the power flow cannot tell how much
-power crosses it: that is reconstructed AFTER the solve, from Kirchhoff's
-current law, with `calcLinkFlowsKCL!`. **Example 2.7: a zero-impedance
-ring of links.** The interesting case is a ring of links, a
-zero-impedance cycle:
+The flow over a link comes from Kirchhoff's current law after the solve, with
+`calcLinkFlowsKCL!`. **Example 2.7: a ring of links.**
 
 ```text
      S (slack)
@@ -573,11 +488,9 @@ zero-impedance cycle:
 (20 MW) (30 MW)
 ```
 
-In a zero-impedance loop the flow split is physically NOT unique: any
-circulating current can be added without changing a single voltage.
-Sparlectra returns the minimum-norm KCL solution (Moore-Penrose
-pseudoinverse), the unique split with zero artificial circulation, so
-the result is deterministic and reproducible:
+In such a ring the flow split is not unique, a circulating current changes no
+voltage. Sparlectra takes the minimum-norm solution, the one without
+circulation:
 
 ````@example workshop_tour
 # uses: solve! (warm-up cell)
@@ -606,30 +519,21 @@ for l in net_ring.linkVec
 end
 ````
 
-Reading aid (Example 2.7): 50 MW enter the ring at `R1`. The
-minimum-norm split sends
-26.67 MW directly to the 30 MW load at `R2` and 23.33 MW the other way
-round to `R3`; the third coupler carries only the 3.33 MW that `R2` still
-needs. A negative sign just means the flow runs against the link's
-from-to direction. Any other split (say 30 and 20 with an idle third
-coupler) would satisfy KCL too, but only by adding a circulating
-component; the pseudoinverse is exactly the split without one. The
-links page of the docs has the math and the modeling guidelines (for
-example: never link the slack bus itself).
+50 MW enter at `R1`. 26.67 MW go directly to `R2`, 23.33 MW to `R3`, and
+3.33 MW from there to `R2`. A negative sign means the flow runs against the
+direction of the link. Do not link the slack bus; see the links page of the
+documentation.
 
 ## Part III: Advanced
 
 ## Chapter 3: slack types and short-circuit currents
 
-One grid connection, modeled three ways, plus an IEC 60909-0 fault-current
-sweep from the declared feeder data. The detailed walk-through with full
-reading aids is the
+One grid connection modeled in three ways, then a fault sweep with its data.
+More in the
 [slack-types notebook](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_slack_short_circuit.ipynb).
 
-All examples of this chapter share one 8-bus network (`build_grid`):
-a ring with two chords, generators at `B3` and `B6`, loads at `B2`,
-`B4`, `B7`, and `B8`, and at `B1` the grid connection whose model the
-examples vary:
+The network has generators at `B3` and `B6`, loads at `B2`, `B4`, `B7` and
+`B8`, and the grid connection at `B1`:
 
 ```text
  (grid)                G
@@ -640,10 +544,8 @@ examples vary:
                         G
 ```
 
-`build_grid` is defined in the warm-up cell at the top.
-
-**Example 3.1: the ideal slack.** `B1` is pinned at exactly
-1.02 pu / 0° and absorbs the whole imbalance (the `SLACK` row).
+**Example 3.1: the ideal slack.** `B1` stays at exactly 1.02 pu / 0° and takes
+the whole imbalance.
 
 ````@example workshop_tour
 # uses: build_grid, solve! (warm-up cell)
@@ -652,9 +554,9 @@ etime, ite = solve!(net_slack)
 printACPFlowResults(net_slack, etime, ite, 1e-8)
 ````
 
-**Example 3.2: the non-ideal source.** With `internal_impedance = true`
-the setpoint moves to the hidden internal bus (last row, type `SOURCE`);
-the terminal `B1` in the first row droops below 1.02 pu.
+**Example 3.2: the non-ideal source.** With `internal_impedance = true` the
+setpoint moves to a hidden bus behind the impedance (last row, `SOURCE`), and
+`B1` drops below 1.02 pu.
 
 ````@example workshop_tour
 # uses: build_grid, solve! (warm-up cell)
@@ -663,9 +565,8 @@ etime, ite = solve!(net_source)
 printACPFlowResults(net_source, etime, ite, 1e-8)
 ````
 
-**Example 3.3: distributed slack.** The generators pick up the imbalance
-according to their scheduled output (0.6/0.4); the slack row keeps only
-the reactive balance.
+**Example 3.3: distributed slack.** The generators share the imbalance by
+their scheduled output (0.6/0.4). The slack keeps only the reactive part.
 
 ````@example workshop_tour
 # uses: build_grid, solve! (warm-up cell)
@@ -674,9 +575,8 @@ etime, ite = solve!(net_dist; distributed_slack_enabled = true, distributed_slac
 printACPFlowResults(net_dist, etime, ite, 1e-8)
 ````
 
-The three connection models of Examples 3.1 to 3.3 side by side. The
-losses differ because the flow pattern differs; a negative Q loss means
-the line charging produces more reactive power than the flows consume.
+The three side by side. A negative Q loss means the charging of the lines is
+larger than what the flows consume.
 
 ````@example workshop_tour
 # uses: net_dist (Example 3.3); net_slack (Example 3.1); net_source (Example 3.2)
@@ -695,10 +595,8 @@ for (label, net, by) in (
 end
 ````
 
-**Example 3.4: the IEC 60909 fault sweep.** The feeder data declared in
-`addExternalGrid!` feeds `runShortCircuit!` directly, here on the
-ideal-slack net of Example 3.1. $I_k''$ is largest at the connection bus
-and decays with electrical distance.
+**Example 3.4: the IEC 60909 fault sweep.** `runShortCircuit!` uses the data of
+`addExternalGrid!`. $I_k''$ is largest at the grid connection.
 
 ````@example workshop_tour
 # uses: net_slack (Example 3.1)
@@ -709,10 +607,8 @@ printShortCircuitResult(runShortCircuit!(net_slack; case = :min))
 
 ## Chapter 4: transformer tap control (OLTC)
 
-**Example 4.1: an OLTC holding a remote bus.** A transformer with a
-ratio tap changer holds the voltage at a remote load bus. The outer
-control loop moves the discrete tap until the target is inside the
-deadband; the power flow itself stays untouched. Details:
+**Example 4.1: an OLTC holding a remote bus.** An outer loop moves the tap in
+steps until the voltage at the load is inside the deadband. Details:
 [Control Framework](https://welthulk.github.io/Sparlectra.jl/control_framework/).
 
 ```text
@@ -721,8 +617,6 @@ deadband; the power flow itself stays untouched. Details:
                        60 MW / 20 MVAr     step 0.0125
 ```
 
-`build_oltc` is defined in the warm-up cell at the top.
-
 ````@example workshop_tour
 # uses: build_oltc (warm-up cell)
 net_oltc = build_oltc()
@@ -730,9 +624,7 @@ run_sparlectra(net = net_oltc)
 println("Bus Load, voltage Vm [pu], computed without tap control: ", round(get_bus_vm_pu(net_oltc, "Load"); digits = 4))
 ````
 
-Now attach the controller (voltage mode, discrete steps) and rerun.
-`run_sparlectra` executes the outer control loop automatically when
-controllers are present.
+Attach the controller and run again; `run_sparlectra` runs the loop by itself:
 
 ````@example workshop_tour
 # uses: net_oltc (Example 4.1)
@@ -755,20 +647,14 @@ println("  computed with tap control:        ", round(get_bus_vm_pu(net_oltc, "L
 printTapControllerSummary(stdout, net_oltc)
 ````
 
-Reading aid (Example 4.1): the summary shows the chosen tap position
-and the achieved
-voltage. With a discrete 0.0125 step the controller stops as soon as the
-target is inside the deadband, not at the exact setpoint.
+The controller stops inside the deadband, not at exactly 1.0 pu.
 
 ## Chapter 5: voltage-dependent reactive power, Q(U)
 
-A machine can follow a Q(U) droop characteristic: absorb reactive power
-when its voltage is high, inject when it is low. Unlike the outer-loop
-controllers above, Q(U) is solved **inside** Newton-Raphson. Details:
+The machine at `B2` follows a Q(U) characteristic: it absorbs Q at high voltage
+and injects at low voltage. This is solved inside Newton-Raphson, without an
+outer loop. Details:
 [Voltage Dependent Control](https://welthulk.github.io/Sparlectra.jl/voltage_dependent_control/).
-
-Both examples of this chapter run one three-bus feeder with the Q(U)
-machine in the middle; only the load at `B3` changes:
 
 ```text
  (slack, 1.02 pu)
@@ -777,10 +663,8 @@ machine in the middle; only the load at `B3` changes:
           10 MW          heavy in Example 5.2)
 ```
 
-`build_qu` is defined in the warm-up cell at the top.
-
-**Example 5.1: light load.** The machine bus sits above 110 kV, so the
-characteristic asks the machine to **absorb** reactive power (negative Q).
+**Example 5.1: light load.** `B2` is above 110 kV, the machine absorbs
+(negative Q).
 
 ````@example workshop_tour
 # uses: build_qu, solve! (warm-up cell)
@@ -789,8 +673,7 @@ etime, ite = solve!(net_qu_light)
 printACPFlowResults(net_qu_light, etime, ite, 1e-8)
 ````
 
-**Example 5.2: heavy load.** The voltage sags below 110 kV and the same
-characteristic turns the machine into a reactive power **injector**
+**Example 5.2: heavy load.** The voltage is below 110 kV, the machine injects
 (positive Q).
 
 ````@example workshop_tour
@@ -800,31 +683,17 @@ etime, ite = solve!(net_qu_heavy)
 printACPFlowResults(net_qu_heavy, etime, ite, 1e-8)
 ````
 
-Reading aid (Examples 5.1 and 5.2): compare the `Qg` value and the
-`Control` column (`Q(U)`) of bus `B2` between the two tables; the sign
-flips with the voltage level, exactly along the declared characteristic.
+Compare `Qg` at `B2` in the two tables.
 
 ## Where to go next
 
-The workshop continues in the
-[ADVANCED tour](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour_advanced.ipynb)
-(Expert and Beyond tiers): remote voltage control by a machine, a
-steerable HVDC link, state estimation, the FACTS devices and their
-limits, N-1 contingency analysis, and parallel sweeps on Julia threads.
-
-The focused notebooks with the full narrative of single topics:
-
+- [Advanced tour](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour_advanced.ipynb)
 - [Slack types and short circuit](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_slack_short_circuit.ipynb)
 - [Distributed slack](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_distributed_slack.ipynb)
 - [Transformer taps](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_transformers.ipynb)
 - [TCSC flow steering](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_series_compensation.ipynb)
 - [State estimation](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_state_estimation.ipynb)
-
-And the documentation for going further:
-
-- [Solver Guide](https://welthulk.github.io/Sparlectra.jl/solver/)
-- [Slack and External Grid Sources](https://welthulk.github.io/Sparlectra.jl/slack_vs_source/)
-- [Control Framework](https://welthulk.github.io/Sparlectra.jl/control_framework/)
-- [Voltage Dependent Control](https://welthulk.github.io/Sparlectra.jl/voltage_dependent_control/)
-- [Feature Matrix](https://welthulk.github.io/Sparlectra.jl/feature_matrix/)
+- Documentation: [Solver Guide](https://welthulk.github.io/Sparlectra.jl/solver/),
+  [Slack and External Grid Sources](https://welthulk.github.io/Sparlectra.jl/slack_vs_source/),
+  [Feature Matrix](https://welthulk.github.io/Sparlectra.jl/feature_matrix/)
 
