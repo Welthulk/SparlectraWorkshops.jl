@@ -21,7 +21,8 @@ const _SUITE_SCRIPTS = ["run_powerflow_suite.jl", "run_state_estimation_suite.jl
 
 function _sandbox_module()
   m = Module()
-  Core.eval(m, :(include(path) = Base.include($m, path)))
+  # from Julia 1.15 on a new module brings its own include
+  isdefined(m, :include) || Core.eval(m, :(include(path) = Base.include($m, path)))
   return m
 end
 

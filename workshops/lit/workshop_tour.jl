@@ -18,12 +18,15 @@
 # goes on from there.
 #
 # **Newcomer**
+#
 # 1. Your first network
 #
 # **Beginner**
+#
 # 2. Working with the model: switching, editing, Q-limits
 #
 # **Advanced**
+#
 # 3. Slack types and short-circuit currents
 # 4. Transformer tap control (OLTC)
 # 5. Voltage-dependent reactive power, Q(U)

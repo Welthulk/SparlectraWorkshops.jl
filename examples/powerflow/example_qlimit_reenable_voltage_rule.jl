@@ -22,9 +22,9 @@ include(joinpath(@__DIR__, "..", "others", "example_header.jl"))
 # Zeng, Chiang, Neves, Alberto, IJEPES 147 (2023) 108905, example 1: IEEE 14
 # with every load at 125 percent, the reactive bands of their table I (G1
 # [0, 50], G2 [-40, 50], G3 [0, 40], G6 [-6, 24] MVAr), bus 8 as the angle
-# reference and generator 1 dispatched at 306.06 MW. The case ships as a
-# Sparlectra case file, so the example needs no download.
-const CASEFILE = joinpath(Sparlectra.SPARLECTRA_ROOT, "data", "scf", "case14_zeng_p306_activeSet_A.scf.json")
+# reference and generator 1 dispatched at 306.06 MW. The case is one of the
+# test networks of Sparlectra, so the example needs no download.
+const CASEFILE = joinpath(Sparlectra.SPARLECTRA_ROOT, "test", "fixtures", "scf", "case14_zeng.scf.json")
 const LOAD_FACTOR = 1.25
 const PG_BUS1_MW = 306.06
 const REFERENCE_BUS = 8

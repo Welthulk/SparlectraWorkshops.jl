@@ -59,7 +59,7 @@ c14 = study("sp_case14")
 c60 = study("sp_case60")
 println("sp_case14: ", length(c14.net.nodeVec), " buses, ", length(c14.net.branchVec), " branches; sp_case60: ", length(c60.net.nodeVec), " buses, ", length(c60.net.branchVec), " branches, ", length(c60.net.linkVec), " coupler")
 @assert length(c14.net.branchVec) == 17                                     #src
-@assert length(c60.net.branchVec) == 74                                     #src
+@assert length(c60.net.branchVec) == 75                                     #src
 @assert length(c60.net.linkVec) == 1                                        #src
 
 ## compile every path the chapters use once; the warm-up code is in
@@ -183,7 +183,7 @@ println("  order b then a:   ", round(ba.min_vm_pu; digits=4))
 
 # ## 7. N-2 pairs
 #
-# `generateBranchPairs` lists every pair of closed branches, 2701 on sp_case60. A
+# `generateBranchPairs` lists every pair of closed branches, 2775 on sp_case60. A
 # pair is harmful when it fails, cuts a bus off, overloads a branch or leaves the
 # voltage band. Most harmful pairs contain a harmful single outage. We look for
 # the others.
@@ -191,7 +191,7 @@ println("  order b then a:   ", round(ba.min_vm_pu; digits=4))
 ## uses: c60 (warm-up cell)
 harmful(r) = !r.converged || (r.error !== nothing && occursin("island", r.error)) || !isempty(r.overloads) || !isempty(r.voltage_violations)
 singles = generateN1Branches(c60.net; names=c60.names)
-## the island reports of 2701 solves would fill the page; the runs are quiet
+## the island reports of 2775 solves would fill the page; the runs are quiet
 single_results = redirect_stdout(() -> runContingencies!(c60.net, singles; names=c60.names), devnull)
 single_harm = Dict(only(c.elements) => harmful(r) for (c, r) in zip(singles, single_results))
 pairs = generateBranchPairs(c60.net; names=c60.names)
@@ -204,14 +204,14 @@ for (label, n) in (("all pairs", length(pairs)), ("harmful", count(harmful, pair
     ("of these, double circuits ($(length(circuits)) in the case)", count(p -> Set(p.elements) in circuits, emergent)))
     println("  ", rpad(label * ":", 46), lpad(n, 5))
 end
-@assert length(pairs) == 2701                                               #src
-## 0.50.0: harmful old 1106, new 1115; emergent old 124, new 133; demo case rebuilt, transformer magnetizing from nameplate since 0.32.1 #src
-@assert count(harmful, pair_results) == 1115                                #src
-@assert length(emergent) == 133                                             #src
+@assert length(pairs) == 2775                                               #src
+## 2.3.0: harmful old 1115, new 948; emergent old 133, new 72; the case has the line Oberfeld_Bornried #src
+@assert count(harmful, pair_results) == 948                                 #src
+@assert length(emergent) == 72                                              #src
 @assert count(p -> Set(p.elements) in circuits, emergent) == 0              #src
 
 # None of the six double circuits is among them, the other half of the ring takes
-# the flow. The 133 are mostly voltage cases: each line alone lowers the same
+# the flow. The 72 are mostly voltage cases: each line alone lowers the same
 # buses a little, both together bring them below 0.9 pu. A known critical pair
 # can be passed on its own as a `ContingencyCase` of kind `:pair`.
 
@@ -229,7 +229,7 @@ println("sp_case60 report, cases by kind: ", join(["$(k) $(n)" for (k, n) in rep
 ## format="technical" fixes comma and decimal point; the default follows the regional settings
 csv = writeContingencyResultsCSV(joinpath(workdir, "events.csv"), redirect_stdout(() -> runContingencies!(c60.net, neubach; names=c60.names), devnull); format="technical")
 println(first(readlines(csv)))
-@assert report.n_by_kind == [:branch => 74, :link => 1, :busbar => 2, :substation => 1]  #src
+@assert report.n_by_kind == [:branch => 75, :link => 1, :busbar => 2, :substation => 1]  #src
 @assert startswith(first(readlines(csv)), "name,kind,elements,")            #src
 
 # The Web UI shows the same columns, with the overloaded branches below each row.

@@ -53,7 +53,7 @@ function warmup()
     runpf!(wnotp.net, 40, 1e-8, 0; islands_enabled = true)
     wva = sort([n._vm_pu for n in wnotp.net.nodeVec])
     println("max |Vm| difference: ", maximum(abs.(wva .- wva)))
-    wtables = SparlectraAdapters.read_iidm_tables(joinpath(powsybl_dir, "micro_grid_be.xiidm"))
+    wtables = SparlectraAdapters.read_iidm_tables(joinpath(powsybl_dir, "sp_micro_grid_be.xiidm"))
     wpnet, wreport = build_net_from_powsybl(wtables, PowsyblAdapterOptions(remote_regulation = :remote))
     println(format_powsybl_report(wreport))
     run_sparlectra(net = wpnet, config = SparlectraConfig(
