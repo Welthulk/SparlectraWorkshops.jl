@@ -4,24 +4,16 @@ EditURL = "../lit/workshop_state_estimation.jl"
 
 # State estimation from noisy measurements
 
-> **Level: Advanced to Expert**, companion of the advanced tour's state-estimation chapter; the observability section is the advanced deep dive.
+> **Level: Advanced to Expert**, builds on the advanced tour.
 
-A power flow computes the network state from an exact specification. A
-real control room has the opposite problem: it receives many **redundant,
-noisy measurements** (voltage magnitudes, injections, branch flows) and
-must reconstruct the most likely state from them. That is *state
-estimation*: a weighted-least-squares (WLS) fit of the bus voltages to
-the measurement set, where each measurement counts with the inverse of
-its variance.
+State estimation fits the bus voltages to redundant, noisy measurements
+(voltages, injections, flows) by weighted least squares (WLS). Each measurement
+counts with the inverse of its variance.
 
-In this notebook you build a 7-bus network with
-[Sparlectra.jl](https://github.com/Welthulk/Sparlectra.jl), solve a
-reference power flow, derive a noisy synthetic measurement set from it,
-check observability, and run the estimator: the closed loop that lets
-you judge estimation quality against a known truth.
-
-The network is the workshop ring (B1 carries the grid connection, the
-diagonals are the cross-ties B2-B5 and B3-B6):
+Here the measurements come from a solved power flow plus noise, so every
+estimate can be checked against the known state. The network is a ring of
+seven buses with the grid connection at B1 and the cross-ties B2-B5 and
+B3-B6:
 
 ```text
  (slack)
@@ -34,25 +26,8 @@ diagonals are the cross-ties B2-B5 and B3-B6):
 ```
 
 ## Warm-up
-
-Julia compiles each function on first use. This cell loads the packages
-the chapters share. `Random` (standard library) provides the seeded
-generator that makes the synthetic measurement noise reproducible;
-`LinearAlgebra` (standard library) contributes `nullspace` for the
-observability deep dive; `Printf` (standard library) aligns the printed
-values. The notebook needs no helper functions; the
-chapters share the study network of Example 1 and build on each other's
-measurement sets, and a code cell that uses a name from another cell
-says so in a comment. Its last line, `warmup()`, runs every path the
-chapters exercise once on tiny throwaway networks (the power-flow solver
-that produces the reference state, the WLS estimator, the observability
-checks (global, local, on a matrix), the hand-placed and zero-injection
-measurements, the measurement Jacobian, the PMU phasors, the observable
-islands, the estimate per island, the restoration and the placement),
-so the real study runs at full speed; its code is in
-`workshops/lit/warmup/workshop_state_estimation.jl` of the package. How long
-the warm-up takes depends on the machine; every later cell then runs without compile
-pauses.
+Run this cell first. The chapters build on each other. `warmup()` compiles
+everything once and takes a while.
 
 ````@example workshop_state_estimation
 using Sparlectra
@@ -69,14 +44,9 @@ warmup()
 
 ## Build the study network
 
-**Example 1: the closed estimation loop, from network build to estimated
-state.** Seven 110 kV buses in a ring with two cross-connections, the
-ring drawn in the introduction above, enough meshing
-that branch-flow measurements carry real information. An external network
-injection at `B1` is the slack, a generator feeds at `B3`, the other
-buses carry loads. The sections up to the state inspection all belong to
-this example: reference power flow, noisy measurement set, observability
-check, estimation.
+**Example 1.** Seven 110 kV buses, slack at `B1`, a generator at `B3`,
+loads at the other buses. The sections up to the estimated state all belong
+to this example.
 
 ````@example workshop_state_estimation
 net = Net(name = "workshop_se_7bus", baseMVA = 100.0)
@@ -110,9 +80,8 @@ ok || error("Network validation failed: $msg")
 
 ## Solve the reference power flow
 
-This solved state plays the role of the (in reality unknown) *true*
-system state: the measurements are derived from it, and the estimator
-never sees it directly.
+This is the true state. The measurements are taken from it; the estimator
+does not see it.
 
 ````@example workshop_state_estimation
 # uses: net (Example 1)
@@ -127,12 +96,9 @@ va_true = [net.nodeVec[i]._va_deg for i in eachindex(net.nodeVec)]
 
 ## Derive a noisy measurement set
 
-`measurementStdDevs` defines one standard deviation per measurement kind
-(pu for voltages, MW/MVar for powers); `setMeasurementsFromPF!` then
-reads the solved state and creates the measurements, with Gaussian noise
-of exactly those standard deviations, seeded for reproducibility. This is
-the standard trick for exercising an estimator: the truth is known, so
-the residuals are meaningful.
+`measurementStdDevs` sets one standard deviation per kind (pu for voltages,
+MW/MVar for powers). `setMeasurementsFromPF!` reads the solved state and adds
+Gaussian noise of that size.
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow)
@@ -154,24 +120,19 @@ println("measurement set from the true state: ", length(net.measurements), " row
 
 ## Check observability
 
-Estimation only works where the measurement set actually determines the
-state. Why that is a RANK question follows from what the estimator
-minimizes. With $m$ measurements $z_i$, their models $h_i(x)$, and
-accuracies $\sigma_i$, WLS minimizes the weighted squared residuals
+WLS minimizes the weighted squared residuals of the $m$ measurements $z_i$
+with the models $h_i(x)$ and the accuracies $\sigma_i$:
 
 $$J(x) = \sum_{i=1}^{m} \frac{(z_i - h_i(x))^2}{\sigma_i^2}$$
 
-and every Newton step solves the normal equations
+Each Newton step solves
 
 $$G\,\Delta x = H^{\top} W r, \qquad G = H^{\top} W H, \qquad W = \mathrm{diag}(1/\sigma_i^2)$$
 
-with $H$ the measurement Jacobian. $G$ is invertible exactly when
-$\mathrm{rank}(H) = n$, the number of states: observability is not an
-extra condition on top of the estimator, it IS the solvability of these
-equations. For this workshop network $n = 2\,n_{bus} - 1 = 13$ (one
-magnitude per bus, one angle per non-slack bus), so the 13 appearing
-below is a formula, not a coincidence. The global check compares $m$
-against $n$ and probes the numerical rank of $H$.
+with the measurement Jacobian $H$. This has a solution only when
+$\mathrm{rank}(H) = n$, and that is what observable means. The states are one
+magnitude per bus and one angle per bus except the slack, here
+$n = 2\,n_{bus} - 1 = 13$.
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set)
@@ -185,13 +146,9 @@ println("  measurement rows m = ", gobs.n_measurements, ", state variables n = "
 
 ## Run the estimator
 
-`runse!` iterates the WLS normal equations from a flat start. With
-`state_estimation.update_net = true` the estimated voltages are written
-back into the network, so the usual result printers show the *estimated*
-state. The estimator takes its settings from the active configuration;
-`with_state_estimation_config` installs other values for one run. The
-objective $J$ is the weighted sum of squared residuals; for healthy
-Gaussian noise it should land near the number of redundant measurements.
+`runse!` starts flat. With `state_estimation.update_net = true` it writes the
+estimated voltages into the network. The settings come from the active
+configuration; `with_state_estimation_config` changes them for one run.
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set)
@@ -206,20 +163,14 @@ println("SE converged: ", se.converged, " in ", se.iterations, " iterations")
 
 ## Inspect the estimated state
 
-`SEResult.voltages` holds the estimated complex bus voltage per bus
-index. Because the measurements carried only mild noise, the estimate
-reproduces the reference power flow closely: magnitudes within 1e-3 pu,
-angles within 0.02°. The slack `B1` keeps its angle of 0° (the angle
-reference); its magnitude is estimated like every other one and lands
-near the true 1.02 pu. The degrees of freedom (`dof`) and the 3σ check on $J$ summarize whether the
-residuals are consistent with the declared measurement accuracies.
+`SEResult.voltages` holds the estimated voltage per bus. Magnitudes should
+match the reference within 1e-3 pu, angles within 0.02°. The slack `B1` keeps
+0°, its magnitude is estimated like the others.
 
-$J$ is more than a convergence number, it is a QUALITY measure: under
-the assumed noise model, $J(\hat{x})$ is approximately chi-square
-distributed with $\mathrm{dof} = m - n$ degrees of freedom, so its
-expected value is about `dof`. A $J$ far ABOVE `dof` signals bad data or
-a wrong model; far BELOW signals overfitted (too pessimistic) sigmas.
-The ratio is the one number worth glancing at after every run:
+Look at $J/\mathrm{dof}$ first, with $\mathrm{dof} = m - n$. For Gaussian
+noise $J$ is about chi-square distributed with mean `dof`, so the ratio is
+near 1. Far above: bad data or a wrong model. Far below: the sigmas are too
+pessimistic.
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set, Run the estimator); se (Run the estimator); va_true, vm_true (Solve the reference power flow)
@@ -241,12 +192,8 @@ end
 
 ## Building measurement sets manually
 
-**Example 2: a deliberately sparse manual set.** Real measurement sets
-are not derived from a solved power flow; they
-arrive from SCADA one by one. The `add*Measurement!` helpers resolve bus
-and branch references for you, so assembling a set works just like
-building the network. A deliberately sparse set like this one is a good
-way to explore *when observability breaks down*:
+**Example 2.** Real measurements arrive one by one. The `add*Measurement!`
+helpers take bus and branch names. This set is far too small:
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set, Run the estimator)
@@ -266,20 +213,12 @@ println("sparse manual set: quality = ", obs.quality)
 println("  measurement rows m = ", obs.n_measurements, ", state variables n = ", obs.n_states)
 ````
 
-Reading aid (Example 2): five measurements against 13 states: the check
-reports the shortfall instead of letting the estimator run into a
-rank-deficient system.
+Five measurements for 13 states: not observable.
 
 ## Observability on paper: three small matrices
 
-Before the network-sized deep dive, the whole theory on matrices small
-enough to read: three numbered examples (Examples 3 to 5), each comment
-names the matrix it talks about.
-
-**Example 3 (`H_B`), the minimal case:** three measurements, three
-states, the identity. Observable (structurally: every column finds its
-own row in the matching; numerically: rank 3), but with $m = n$ every
-single row is CRITICAL, losing any one loses a state:
+**Example 3 (`H_B`).** Three measurements, three states, the identity.
+Observable, but every row is critical: lose one and a state is gone.
 
 ````@example workshop_state_estimation
 H_B = [
@@ -292,11 +231,9 @@ println("H_B: numerically observable = ", obs_B.numerical_observable, ", dof = m
 println("  critical rows of H_B: ", obs_B.numerical_critical_measurement_indices)
 ````
 
-**Example 4 (`H_A`), duplicated information:** the same identity plus
-two extra rows, but BOTH duplicating the same information about
-states 1 and 2. The lesson: redundancy is PER STATE, not global. The
-set has dof = 2, yet row 3 stays critical, because it is still the only
-row that sees state 3; the two spare rows protect the wrong place:
+**Example 4 (`H_A`).** Two extra rows, both about states 1 and 2. dof is 2,
+but row 3 stays critical, because only it sees state 3. Redundancy counts per
+state.
 
 ````@example workshop_state_estimation
 H_A = [
@@ -314,28 +251,17 @@ for i in axes(H_A, 1)
 end
 ````
 
-**Example 5 (`H_E`), the bridge to networks:** an incidence-like matrix
-for a 4-bus chain, one row per measurement (the listing below says
-which). In this
-idealized form you can READ the measurement type off the numbers: a
-flow between buses a and b sees only their DIFFERENCE, so its row is
-the pair +1 in column a and -1 in column b; an injection at bus k
-anchors one state, so its row has a single +1 in column k. Check it
-row by row: rows 1, 2, 3, 5 each carry a +1/-1 pair (flows), row 4 is
-the only single-entry row (the injection at bus 2).
+**Example 5 (`H_E`).** A 4-bus chain, one row per measurement. A flow sees the
+difference of two states (+1 and -1), an injection in this simplified form
+one state (+1):
 
 ```text
   row 1: flow 1-2    row 2: flow 2-3    row 3: flow 3-4
   row 4: injection at 2                 row 5: flow 1-3
 ```
 
-One honest caveat before transferring this: the legibility is a
-property of the TOY. In a real AC measurement Jacobian an injection row
-touches its bus AND every neighbor, a flow row touches three or four
-states, and the entries are sensitivities, not ones (the
-`measurement_jacobian` output below, in Example 7, says "PflowMeas at
-B1->B2 touches 3 states"). There the row DESCRIPTIONS carry the
-what-and-where; the numbers only carry the coupling.
+In a real AC Jacobian an injection row also touches all neighbors, and the
+entries are sensitivities, not ones.
 
 ````@example workshop_state_estimation
 H_E = [
@@ -350,65 +276,30 @@ println("H_E: numerically observable = ", obs_E.numerical_observable, ", dof = m
 println("  critical rows of H_E: ", obs_E.numerical_critical_measurement_indices)
 ````
 
-Reading aid (Example 5): row 3 (the only path to bus 4) is critical;
-row 4 (the injection at bus 2) is critical too, it is the only row that
-fixes an absolute level, the flow rows only see differences; rows 1, 2, 5
-form a triangle of alternatives around buses 1..3 and are redundant.
-Exactly this pattern, at network scale, is what the deep dive below
-builds and breaks (Examples 7 and 8). The extended version of these
-examples (with a toy spanning-tree game and tolerance experiments)
-lives in `examples/state_estimation/h_matrix_observability_demo.jl`.
+Row 3 is critical, it is the only path to bus 4. Row 4 is critical too, it is
+the only absolute level. Rows 1, 2 and 5 form a triangle and back each other
+up. More of this in
+`examples/state_estimation/h_matrix_observability_demo.jl`.
 
 ## Observability deep dive: where measurements must sit (advanced)
 
-The checks above said WHETHER the state is observable. This section is
-about the WHY and the WHERE: what the numbers in the observability
-result mean, which placements make a network observable, and how the
-local check points at the corner that a missing meter leaves dark.
-
-First the two concepts in plain words:
-
-**Global observability** asks: does the measurement set determine the
-COMPLETE network state, every voltage magnitude and every angle, as one
-consistent picture? If yes, the WLS estimator has a unique solution; if
-no, whole regions of the state can drift without any measurement
-noticing, and the normal equations are singular. It is a property of the
-WHOLE set against the WHOLE state.
-
-**Local observability** asks the same question for a chosen PART of the
-state, typically the voltage and angle of one bus or one area: do the
-measurements that touch these states pin them down? A network can be
-globally unobservable while most of it is locally fine, and the local
-check is the tool that finds the dark corner. Think of it as zooming the
-rank question into a neighborhood.
-
-Both are decided by the same object, the measurement Jacobian $H$: one
-row per measurement, one column per state, entry = sensitivity of that
-measurement to that state. Global observability is full column rank of
-$H$; the sharpest way to say it uses the NULL SPACE:
+Global observability asks whether the set fixes the complete state, local
+observability whether it fixes some chosen states, for example those of one
+bus. Global means full column rank of $H$. If the rank is missing, the null
+space tells which states are not fixed:
 
 $$H \nu = 0,\ \nu \neq 0 \quad\Longrightarrow\quad \text{state } i \text{ is unobservable when } \nu_i \neq 0$$
 
-The null-space vectors are the dark regions: directions the state can
-drift without any measurement changing. Their nonzero components are the
-DARK STATES, which Sparlectra reports as `unobservable_state_columns` on
-a not-observable global result. Dark states and observable islands are
-two answers: the islands are the connected parts whose states are fixed
-once one of their buses is the reference (Monticelli and Wu), found by a
-separate analysis, see Example 13.
+Sparlectra lists these states as `unobservable_state_columns`. The observable
+islands of Example 13 are a separate analysis.
 
-**Example 6: why a local verdict can mislead.** One warning before
-using the LOCAL check: restricting $H$ to the
-columns you zoomed into (with the rows that touch them) is a NECESSARY
-test, not a sufficient one. The smallest counterexample: a single flow
-measurement between buses 1 and 2,
+**Example 6: the local check can mislead.** Take a single flow measurement
+between buses 1 and 2:
 
 $$H = \begin{pmatrix} 1 & -1 \end{pmatrix}$$
 
-The submatrix for state 1 is just $(1)$, full rank, so the local test
-says observable. But only the DIFFERENCE $x_1 - x_2$ is determined; the
-null-space vector $\nu = (1, 1)$ has a nonzero first component, so
-state 1 is not estimable. Both verdicts side by side:
+The submatrix for state 1 is $(1)$, full rank, so the local check says
+observable. But only $x_1 - x_2$ is fixed, the null space is $\nu = (1, 1)$:
 
 ````@example workshop_state_estimation
 H_flow = [1.0 -1.0]
@@ -421,52 +312,23 @@ glob_flow = evaluate_observability_matrix(H_flow)
 println("global check, unobservable state columns: ", glob_flow.unobservable_state_columns, "  (the rigorous answer)")
 ````
 
-Reading aid (Example 6): the local check remains useful, it localizes
-candidate regions fast, but a positive local verdict must be confirmed
-globally; the docstrings
-of both local helpers carry the same warning.
+Use the local check to find candidates and confirm them with the global one.
 
-The study network again, as a picture (ring plus two chords):
-
-```text
-     B1 ──── B2 ──── B3
-    /        │        │ ╲
-  B7         │        │  B4
-    │        │        │  │
-    │        └─ B5 ───┼──┘
-    │           │     │      chords: B2─B5 and B3─B6
-    └─── B6 ────┴─────┘      ring:   B1-B2-B3-B4-B5-B6-B7-B1
-```
-
-The STATE the estimator solves for has 13 entries: one voltage angle per
-non-slack bus (columns 1..6 for B2..B7; the slack B1 provides the angle
-reference) and one voltage magnitude per bus (columns 7..13 for
-B1..B7). Every measurement is one ROW of the measurement Jacobian $H$;
-the state is observable exactly when those rows span all 13 columns,
-i.e. $\mathrm{rank}(H) = 13$. `evaluate_global_observability` answers
-that twice: STRUCTURALLY (a bipartite matching on the sparsity pattern,
-`structural_matching` of 13 means every state column can be paired with
-its own measurement row) and NUMERICALLY (the actual rank; a placement
-can be structurally fine but numerically degenerate). The `quality`
-verdict compresses it: `:good` needs observability AND redundancy
-without critical single points; `:critical` is observable but one lost
-measurement would blind it; `:not_observable` speaks for itself.
+In the study network columns 1 to 6 of $H$ are the angles of B2 to B7,
+columns 7 to 13 the magnitudes of B1 to B7. The global check looks at the
+sparsity pattern (`structural_matching`, one row per state) and at the
+numerical rank. `quality` is `:good` with redundancy and no critical row,
+`:critical` when one lost measurement would break it, otherwise
+`:not_observable`.
 
 ### A minimal placement, built by hand
 
-**Example 7: a minimal placement, built by hand.** The classical
-minimal recipe: a P/Q flow pair on every branch of a
-SPANNING TREE (six branches for seven buses), plus one voltage-magnitude
-anchor. The flow pairs fix all relative angles and magnitude ratios
-along the tree, the anchor pins the absolute magnitude level, the slack
-pins the absolute angle. The counting identity says why this is exactly
-minimal:
+**Example 7.** A P/Q flow pair on every branch of a spanning tree plus one
+voltage magnitude. The flows fix the angles and magnitudes relative to each
+other, the voltage fixes the level, the slack the angle. That is exactly as
+many rows as states:
 
 $$m = 2\,(n_{bus} - 1) + 1 = 2\,n_{bus} - 1 = n$$
-
-a spanning tree has $n_{bus} - 1$ branches, each contributing a P and a
-Q row, plus the one anchor; $m = n$ means observability with ZERO
-redundancy, every equation is needed:
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set, Run the estimator, Example 2)
@@ -485,9 +347,7 @@ end
 addVmMeasurement!(net; busName = "B1", value = net.nodeVec[net.busDict["B1"]]._vm_pu, sigma = 0.002)
 ````
 
-The same placement, drawn into the line diagram. Legend: `x` = voltage
-meter (Vm), `o` = P/Q flow pair on the branch, `(o)` = P/Q injection
-pair at the bus (used in the repair below, Example 9):
+The placement in the diagram:
 
 ```text
     [x]B1 ──o── B2 ──o── B3
@@ -502,11 +362,6 @@ pair at the bus (used in the repair below, Example 9):
     x  voltage meter        o  P/Q flow pair on the branch
 ```
 
-The picture already tells the placement story: the six `o` pairs walk a
-spanning tree (every bus is reached), the single `x` anchors the
-magnitude level, and the three unmeasured branches are exactly where
-redundancy would come from.
-
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set, Run the estimator, Example 2, Example 7)
 @isdefined(net) || error("Run Example 1, the section \"Solve the reference power flow\", the section \"Derive a noisy measurement set\", the section \"Run the estimator\", Example 2, Example 7 first: they set up net.")
@@ -518,28 +373,15 @@ println("  structurally observable: ", gmin.structural_observable, ", numericall
 println("  redundancy dof = m - n = ", gmin.dof, ", critical measurement rows: ", length(gmin.numerical_critical_measurement_indices), " of ", gmin.n_measurements)
 ````
 
-Reading aid (Example 7): observable, but `quality = :critical` and EVERY row is on
-the critical list: with zero redundancy, losing any single meter blinds
-some part of the state. There is a beautiful residual-side view of the
-same fact:
+Observable, but every row is critical. For the residuals this means:
 
 $$\mathrm{dof} = m - n, \qquad S = I - H\,G^{-1} H^{\top} W, \qquad \text{measurement } i \text{ critical} \iff S_{ii} = 0$$
 
-$S$ maps measurements to their residuals; a critical measurement has
-residual EXACTLY zero, whatever its value, so a gross error in it is
-invisible to bad-data detection. That is why `dof` is what the bad-data
-machinery feeds on: only redundant measurements leave residual traces.
-One precision on Sparlectra's `dof` field: it is the COUNT difference
-$m - n$. For an observable set that equals $m - \mathrm{rank}(H)$; for
-an unobservable set it can be negative and then reads as a shortfall,
-not a redundancy. Real placements add the ring-closing and chord flows
-(or injections) precisely to buy this redundancy.
+The residual of a critical measurement is always zero, so a gross error in it
+stays invisible. Bad-data detection needs redundancy. `dof` is the plain
+count $m - n$; for an unobservable set it can be negative.
 
-The matrix behind all of this is one call away: `measurement_jacobian`
-returns $H$, here for the Example 7 placement, with described rows and
-labeled state columns, ready for a
-placement report (the state-estimation example suite writes exactly such
-a matrix-plus-stability page on every run):
+`measurement_jacobian` returns $H$ with described rows and named columns:
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set, Run the estimator, Example 2, Example 7)
@@ -552,12 +394,8 @@ println("row 1 of H: ", r1.type, " at ", r1.location, " touches ", count(j -> ab
 
 ### Breaking a corner, and finding it with the local check
 
-**Example 8: breaking a corner.** Drop the B6-B7 flow pair from the
-Example 7 tree: the spur toward B7 loses its only meters.
-Globally the verdict flips to `:not_observable`; LOCALLY the check can
-say which states went dark. `evaluate_local_observability(net, cols)`
-restricts $H$ to selected state columns; for B7 those are angle column 6
-and magnitude column 13:
+**Example 8.** Drop the B6-B7 flow pair and B7 has no meter left. Its states
+are column 6 (angle) and column 13 (magnitude).
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set, Run the estimator, Example 2, Example 7); tree (Example 7)
@@ -599,12 +437,9 @@ end
 
 ### Repairing with an injection
 
-**Example 9: repairing with an injection.** A meter does not have to
-sit ON the dark bus pair. Starting from the broken set of Example 8, an
-INJECTION measurement at B7 couples B7 to every neighbor (B6 and B1),
-because the
-injected power is the sum over its incident branches; its Jacobian row
-touches all their states. P and Q injection at B7 restore rank 13:
+**Example 9.** The meter does not have to be on the branch. An injection at
+B7 is the sum over its branches, so its row touches B7, B6 and B1. P and Q
+at B7 bring the rank back to 13:
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set, Run the estimator, Example 2, Example 7, Example 8)
@@ -619,34 +454,16 @@ end
 println("with P/Q injection at B7: quality = ", grepaired.quality, " (numerical rank of H = ", grepaired.numerical_rank, " of n = ", grepaired.n_states, " states)")
 ````
 
-Placement rules, condensed: flow pairs see the two ends of their branch,
-injections see the bus AND all its neighbors, `Vm` anchors the magnitude
-level (at least one required), and the slack anchors the angles. A bus
-is dark exactly when no row of any of these reaches its columns.
-
 ### Passive buses: zero-injection pseudo-measurements
 
-A PASSIVE bus carries no load and no generation, so its injection is
-exactly zero, and that knowledge is itself a measurement pair
-$P = 0,\ Q = 0$, free of charge and free of noise. Sparlectra models it
-as PSEUDO-measurements with a very small sigma
-(`addZeroInjectionMeasurements!`), not as hard constraints. With
-`state_estimation.zero_injection = constraint` the same rows become hard
-equality constraints instead. The trade-off of the default is honest:
-the smaller the sigma, the closer to a true constraint, but the weight
-$1/\sigma^2$ explodes and degrades the conditioning of $G$. The ratio
-between a ZIB row at $\sigma = 10^{-6}$ and a normal injection row at
-$\sigma = 1$ is
+A bus without load and generation has $P = 0,\ Q = 0$. That is a measurement
+for free. `addZeroInjectionMeasurements!` adds it with a very small sigma;
+`state_estimation.zero_injection = constraint` makes it a hard constraint
+instead. A tiny sigma means a huge weight, which hurts the conditioning of
+$G$: $\sigma = 10^{-6}$ against $\sigma = 1$ is a factor of $10^{12}$.
 
-$$\frac{1/(10^{-6})^2}{1/1^2} = 10^{12}$$
-
-twelve orders of magnitude between rows of one matrix, which is why the
-documentation flags a conditioning risk for tiny sigmas.
-
-**Example 10: the zero-injection repair.** The demonstration: demote B7
-to a passive bus (drop its load in a local copy), leave it dark with
-the broken-tree set of Example 8, and watch the FREE zero-injection
-knowledge repair observability:
+**Example 10.** We drop the load at B7 in a copy, leave B7 without a meter as
+in Example 8 and add the zero-injection rows:
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set, Run the estimator, Example 2, Example 7, Example 8, Example 9); tree (Example 7)
@@ -677,15 +494,9 @@ end
 println("with ZIB rows:    quality = ", g_zib.quality, ", dof = m - n = ", g_zib.dof)
 ````
 
-Reading aid (Example 10): the ZIB pair acts exactly like the injection
-repair of Example 9, it couples B7 to its neighbors, but it costs
-nothing: the information
-was in the model all along. The dof moves from -2 (a SHORTFALL of two
-equations) to 0.
+Observable again without a meter. dof goes from -2 to 0.
 
-**Example 11: the sigma trade-off.** How much does the sigma matter?
-The same set as Example 10, estimated twice: once with
-the near-constraint sigma and once with a soft one:
+**Example 11.** The same set with a hard and a soft sigma:
 
 ````@example workshop_state_estimation
 # uses: net_p (Example 10)
@@ -710,28 +521,18 @@ for zib_sigma in (1e-6, 1e-2)
 end
 ````
 
-Reading aid (Example 11): with clean synthetic data both sigmas land on the same
-state (the constraint is consistent with the flows), and $J$ stays near
-zero. The difference is the CONDITIONING headroom: the weight ratio of
-the normal equations grows from about 6.4e3 at sigma 1e-2 to 6.4e11 at
-sigma 1e-6, and every order of magnitude eats digits in $G$'s
-factorization. Rule of thumb: as small as the constraint needs, as
-large as the conditioning allows; with noisy real data a too-soft sigma
-lets the passive bus drift, a too-hard one amplifies rounding.
+Both give the same state, since the synthetic data is clean. The weight ratio
+goes from about 6.4e3 to 6.4e11 and costs digits in the factorization. With
+noisy data a sigma that is too soft lets the passive bus drift.
 
 ### PMU phasors and the reference-angle offset
 
-**Example 12: PMU phasors and the reference-angle offset.** A PMU
-measures the voltage PHASOR: magnitude plus absolute angle,
-GPS-synchronized. In the estimator that is a tightly weighted `VmMeas`
-and a `VaMeas` in degrees (`addPmuPhasorMeasurement!` adds the pair).
-One subtlety makes PMU angles interesting: the PMU time base rarely
-coincides with the slack reference, so all PMU angles share a common
-unknown OFFSET. With `state_estimation.pmu_ref_offset = auto` (the
-default) the estimator adds that offset as an extra state and solves for
-it; watch `n_states` grow from 13 to 14. We simulate two PMUs whose time
-base is shifted by exactly 2 degrees, added on top of the repaired
-measurement set from Example 9:
+**Example 12.** A PMU measures magnitude and absolute angle;
+`addPmuPhasorMeasurement!` adds both, the angle in degrees. The PMU time base
+rarely matches the slack angle, so all PMU angles share an unknown offset.
+With `state_estimation.pmu_ref_offset = auto` (the default) it is an extra
+state, and `n_states` goes from 13 to 14. Two PMUs with a shift of 2 degrees,
+added to the set of Example 9:
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set, Run the estimator, Example 2, Example 7, Example 8, Example 9)
@@ -755,29 +556,20 @@ println("PMU reference-angle offset [deg]:")
 @printf("  estimated by SE:                                %.3f\n", se_pmu.vaRefOffsetDeg)
 ````
 
-Reading aid (Example 12): the estimator recovers the 2° time-base shift as the extra
-state instead of bending the bus angles toward it, and the estimated
-network state stays anchored to the slack reference. Without the offset
-state (`pmu_ref_offset = off`) the shifted PMU angles would fight the
-flow measurements and inflate $J$. Theory and the measurement model:
+The shift comes out as the offset and the bus angles stay on the slack
+reference. With `pmu_ref_offset = off` the PMU angles would work against the
+flows and raise $J$. See
 [State Estimation](https://welthulk.github.io/Sparlectra.jl/state_estimation/).
 
 ## When the set is not observable: islands, closing, placement
 
-Examples 8 to 10 repaired the broken corner by hand. The library can do
-the three steps itself: find the observable islands, estimate them one
-by one or close the gap with scheduled values, and suggest where a meter
-is missing. All four examples start from the broken tree of Example 8.
+Examples 13 to 16 start from the broken set of Example 8.
 
-**Example 13: observable islands.** A NETWORK island is a topologically
-separate part with its own reference; the workshop net is one. An
-OBSERVABLE island lies inside a network island: the buses whose states
-the measurements fix once one of them is the reference, labeled "k.j"
-(observable island j of network island k). Not observable is decided on
-the decoupled linear models: P injections, P flows and PMU angles
-against the angles (P-theta), Q rows and Vm against the magnitudes
-(Q-V). The deficit counts free directions, the island count counts
-pieces; the two are reported separately.
+**Example 13: observable islands.** A network island is a separate part of the
+network. An observable island is a group of buses inside it whose states are
+fixed once one of them is the reference. The label "k.j" is observable island
+j of network island k. The analysis uses the decoupled linear models: P rows
+and PMU angles for the angles, Q rows and Vm for the magnitudes.
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set, Run the estimator, Example 2, Example 7, Example 8, Example 9, Example 12); tree (Example 7)
@@ -805,21 +597,16 @@ observable_unmetered = [k for k in unmetered if !(k in isl.unobservable_branches
 println("unmeasured, but observable: ", join(["B$(net.branchVec[k].fromBus) - B$(net.branchVec[k].toBus)" for k in observable_unmetered], ", "))
 ````
 
-Reading aid (Example 13): one network island, two observable islands.
-B7 is cut off on both sides, so B6-B7 and B7-B1 are unobservable; the
-chords B2-B5 and B3-B6 carry no meter but are observable, because both
-their ends lie in island 1.1. "Unmeasured" is not "unobservable". The
-deficit is 2 (the angle and the magnitude of B7), the island count is 2
-as well, but the two numbers answer different questions: a larger gap
-can leave many single-bus islands with a small deficit, or the
-reverse.
+B7 is an island of its own, so B6-B7 and B7-B1 are unobservable. The chords
+B2-B5 and B3-B6 have no meter either, but both ends are in island 1.1 and
+their flows follow. The deficit counts missing equations (2, angle and
+magnitude of B7), the island count counts parts.
 
-**Example 14: estimating the observable islands one by one.** With
-`state_estimation.observability.on_unobservable = observable_islands`
-`runse!` estimates every observable island on its own subnet. An island
-without the slack takes its own reference, and its angles are relative
-to it. A bus whose magnitude is dark is no estimated island, so B7 first
-gets its Vm meter:
+**Example 14: one estimate per island.** With
+`state_estimation.observability.on_unobservable = observable_islands` every
+observable island is estimated alone. One without the slack gets its own
+reference and relative angles. A bus without a known magnitude is left out,
+so B7 first gets a Vm meter:
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set, Run the estimator, Example 2, Example 7, Example 8, Example 9, Example 12, Example 13); va_true, vm_true (Solve the reference power flow)
@@ -842,21 +629,16 @@ p71 = get_branch_p_from_to_mw(net_i, "B7", "B1")
 println("flows on the unobservable branches B6-B7 and B7-B1 [MW]: ", p67, ", ", p71)
 ````
 
-Reading aid (Example 14): island 1.1 reproduces the truth, island 1.2 is
-B7 alone with B7 as its own reference: its magnitude comes from the
-meter, its angle says nothing about B1. The flows between the islands
-stay empty (NaN), not zero: no measurement fixes them, and a zero would
-look like a result.
+Island 1.1 matches the reference. For B7 only the magnitude means something.
+The flows between the islands are NaN, not zero, because nothing measures
+them.
 
-**Example 15: closing with scheduled values.** `on_unobservable =
-scheduled` first fills the deficit with replacement values: zero
-injections at passive buses, then the scheduled P and Q of the
-prosumers, then U from the stored state, a set point, the median of the
-level or the nominal voltage. Each value gets 30 % of its size as sigma
-(`restore_sigma_rel`), at least the sigma of a meter. A candidate is
-taken only when it lowers the deficit; the rows are marked as
-replacement values (`origin = :pseudo_restore`) and never eliminated as
-bad data:
+**Example 15: closing with scheduled values.** `on_unobservable = scheduled`
+fills the gap in this order: zero injections at passive buses, scheduled P and
+Q, then U from the stored state, a set point, the median of the level or the
+nominal voltage. The sigma is 30 % of the value (`restore_sigma_rel`), at
+least that of a meter. A value is taken only if it lowers the deficit. The
+rows are marked `origin = :pseudo_restore` and are never removed as bad data:
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set, Run the estimator, Example 2, Example 7, Example 8, Example 9, Example 12, Example 13, Example 14); va_true (Solve the reference power flow)
@@ -876,9 +658,8 @@ dva_s = maximum(abs(rad2deg(angle(se_s.voltages[b])) - va_true[b]) for b in each
 @printf("all buses against the truth: max |dVa| %.1e deg\n", dva_s)
 ````
 
-The taken value is the only row that sees the flow into B7, so it is
-critical: whatever the schedule says, the estimate follows. Shift the
-schedule of the load at that bus by 10 MW and estimate again:
+This row alone decides the flow into B7, so it is critical. Shift the schedule
+of the load at that bus by 10 MW and estimate again:
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set, Run the estimator, Example 2, Example 7, Example 8, Example 9, Example 12, Example 13, Example 14); net_s, rrow, schedule_run (Example 15)
@@ -893,23 +674,15 @@ dp = get_branch_p_from_to_mw(net_w, "B6", "B7") - get_branch_p_from_to_mw(net_s,
 @printf("estimated flow B6-B7 moves by %.2f MW\n", dp)
 ````
 
-Reading aid (Example 15): the deficit was one angle, so one value closed
-it, the P schedule at B6 (the first bus by number whose injection sees
-the cut flow). The restoration picks by rank, not by place, so the
-replacement value need not sit at the dark bus B7: an injection at a
-neighbor reaches its states as well (Example 9). The Web UI shows such a run yellow, "observable through 1
-restored row". A replacement value carries no redundancy: the 10 MW
-error of the schedule goes fully into the flow B6-B7, and no residual
-shows it.
+One angle was missing, so one value was enough: P at B6, the first bus whose
+injection sees the cut flow. The 10 MW error goes fully into the flow B6-B7
+and no residual shows it. The Web UI marks such a run yellow.
 
-**Example 16: suggesting meter places.** `suggest_measurement_placement`
-adds one meter per step until the set is observable, from candidates of
-one kind: `injection` (P, Q or U at a bus), `flow` (a P and Q pair at a
-branch end) or `pmu` (a voltage angle). For the one-row kinds the number
-of steps equals the deficit (plus one step for the offset of a first
-PMU), the minimum; for `flow` the choice is
-greedy, without a guarantee of the minimum. Back to the set of
-Example 8:
+**Example 16: suggesting meter places.** `suggest_measurement_placement` adds
+one meter per step until the set is observable. The kinds are `injection` (P,
+Q or U at a bus), `flow` (P and Q at a branch end) and `pmu` (an angle). For
+`injection` and `pmu` the number of steps is the minimum, for `flow` the
+choice is greedy and can take more. Back to the set of Example 8:
 
 ````@example workshop_state_estimation
 # uses: meas8 (Example 13); net (Example 1, Solve the reference power flow, Derive a noisy measurement set, Run the estimator, Example 2, Example 7, Example 8, Example 9, Example 12, Example 13, Example 14)
@@ -935,26 +708,20 @@ end
 println("Example 8 set with the injection suggestion: quality = ", g16.quality, ", rank deficit ", g16.rank_deficit)
 ````
 
-Reading aid (Example 16): two injection rows close the deficit of two,
-one flow pair on B6-B7 closes both at once. The PMU list needs two steps
-for one angle: the first PMU of a set adds the time-base offset of
-Example 12 as a state, and its single angle row is critical for it
-(whether the offset is identifiable depends on the whole measurement
-set); the second PMU fixes the angle of B7. Its magnitude stays dark,
-because a PMU here counts as an angle only; the placement stops and says
-so. See `examples/state_estimation/state_estimation_observable_islands.jl`
-for the same chain on sp_case118 and sp_case1354.
+Two injections, or one flow pair on B6-B7. The PMUs need two steps for one
+angle, because the first one also adds the offset of Example 12. The
+magnitude of B7 stays open: a PMU counts as an angle only here.
+`examples/state_estimation/state_estimation_observable_islands.jl` does the
+same on sp_case118 and sp_case1354.
 
 ## Several areas, one estimate
 
-**Example 17: multi-area estimation.** A large net is often run by
-several operators, each with its own meters. `runse_multi_area!` lets
-every area estimate with its own rows: a bus row belongs to the area of
-its bus, a flow row to the area of its measured end. A coordinator joins
-the areas at the border buses (the ends of the tie branches between two
-areas), pass by pass. The result is the integrated estimate on the same
-rows, which the result carries for comparison. Here area 1 is B1, B2 and
-B7, area 2 is B3 to B6, on a fresh copy of the net with a fresh noisy set:
+**Example 17: multi-area estimation.** With several operators each area can
+estimate with its own rows. A bus row belongs to the area of its bus, a flow
+row to the area of its measured end. A coordinator joins the areas at the
+border buses, the ends of the tie branches, pass by pass.
+`runse_multi_area!` also runs the integrated estimate for comparison. Area 1
+is B1, B2 and B7, area 2 is B3 to B6:
 
 ````@example workshop_state_estimation
 # uses: net (Example 1, Solve the reference power flow, Derive a noisy measurement set, Run the estimator, Example 2, Example 7, Example 8, Example 9, Example 12, Example 13, Example 14)
@@ -969,24 +736,16 @@ r17 = runse_multi_area!(net17, meas17; partition = part17)
 @printf("largest difference to the integrated estimate: %.1e pu, %.1e deg\n", r17.comparison.max_dvm_pu, r17.comparison.max_dva_deg)
 ````
 
-Reading aid (Example 17): three lines cross the cut (B2-B3, B6-B7, B2-B5),
-so B2, B3, B5, B6 and B7 are border buses; B1 and B4 are inside. Each pass, both
-areas estimate their interior with the border buses held, and the
-coordinator corrects the border buses from what both areas report. After
-a few passes nothing moves and the estimate equals the integrated one
-within the solver tolerance. `runse_multi_area_diagnostics` does the same
-for bad data: a gross error on a tie branch is found and removed in the
-same order as by `runse_diagnostics`.
+Three lines cross the cut (B2-B3, B6-B7, B2-B5). The result equals the
+integrated estimate within the solver tolerance.
+`runse_multi_area_diagnostics` does the same with bad data.
 
 **Example 17, step by step on a shipped case.** `sp_case10_areas` has ten
-buses in three areas, stored in the case file. Area 1 holds the slack, area
-2 two busbar sections on a closed coupler, area 3 a transformer whose ratio
-changer is released for estimation. The case file has the changer at step
-0; the measurement table was taken with it at step +2, as if the position
-in the model were stale.
+buses in three areas. Area 1 holds the slack, area 2 two busbar sections on a
+closed coupler, area 3 a transformer whose tap ratio is estimated. In the case
+file the tap is at step 0, the measurements were taken at step +2.
 
-Step 1: the case, its measurement table and the partition from the bus
-areas.
+Step 1: case, measurements and areas.
 
 ````@example workshop_state_estimation
 case17 = joinpath(pkgdir(Sparlectra), "data", "scf", "sp_case10_areas.scf.json")
@@ -1006,13 +765,10 @@ trafo10 = only(k for (k, br) in enumerate(net10.branchVec) if getCompName(br.com
 println("Oberried_110_20 released as ", net10.branchVec[trafo10].tap_est_mode, ", ", length(meas10), " measurement rows")
 ````
 
-Reading aid (step 1): the three tie lines close a ring over the areas, so
-every area has two border buses. `Marbach_110b` sits inside area 2 although
-the coupler joins it to the border bus `Marbach_110`: a coupled group is
-never cut. Every row has one owner, a flow row the area of its measured
-end.
+Every area has two border buses. `Marbach_110b` is inside area 2 although the
+coupler joins it to a border bus; a coupled group is never cut.
 
-Step 2: the reference, `runse!` on all rows at once.
+Step 2: the reference, `runse!` on all rows.
 
 ````@example workshop_state_estimation
 # uses: meas10, net10 (Example 17)
@@ -1022,7 +778,7 @@ tap(rows) = only(t for t in rows if t.name == "Oberried_110_20")
 @printf("runse!: converged %s, J = %.3f, dof = %d, changer estimate %.2f, fixed at step %.0f\n", ri10.converged, ri10.objectiveJ, ri10.dof, tap(ri10.tapEstimates).s_est, tap(ri10.tapEstimates).step_fixed)
 ````
 
-Step 3: the multi-area estimate. Each area sees only its own rows.
+Step 3: the multi-area estimate.
 
 ````@example workshop_state_estimation
 # uses: meas10, net10, tap (Example 17)
@@ -1037,17 +793,13 @@ end
 @printf("converged %s after %d passes, J = %.3f, dof = %d, changer fixed at step %.0f\n", r10.converged, r10.passes, r10.objectiveJ, r10.dof, tap(r10.tapEstimates).step_fixed)
 ````
 
-Reading aid (step 3): in every pass each area estimates its interior with
-all its border buses held, and returns what its rows say about the border:
-the Schur complement of its gain matrix and its reduced gradient. The
-coordinator adds them up and takes one Gauss-Newton step on the six border
-buses. The first passes run with the changer as a continuous state; once
-the border stops moving, area 3 rounds the changer to the nearest step
-(+2), and the jump in the border change after that is the effect of the
-rounding. Two more passes settle the border with the step fixed. The area
-values of J add up to the J of the whole set.
+In each pass the areas estimate their interior with the border buses held and
+return the reduced gain matrix and gradient of the border. The coordinator
+adds them up and takes one Gauss-Newton step on the six border buses. The tap
+is continuous at first. Once the border is quiet, area 3 rounds it to step +2,
+which is the jump in the list.
 
-Step 4: the comparison with `runse!`, per border bus and for the changer.
+Step 4: the comparison with `runse!`.
 
 ````@example workshop_state_estimation
 # uses: part10, r10, ri10 (Example 17)
@@ -1061,33 +813,15 @@ end
 println("tap release as in runse!: ", cmp10.tap_release_differences == 0)
 ````
 
-Reading aid (step 4): the two estimates differ only in the last digits the
-solver tolerance leaves open. That is the point of the method: the areas
-never exchanged a single row, and the result is the integrated estimate
-on the same set, not an approximation of it.
+Both agree up to the solver tolerance.
 
 ## Where to go next
 
-- The sequel notebook,
-  [bad data and parameter estimation](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_se_diagnostics.ipynb):
-  what happens when $J/\mathrm{dof}$ is NOT near one: normalized
-  residuals and localizability, sequential elimination, robust
-  estimation, current measurements, and shunt-parameter estimation.
-- [`state_estimation_observable_islands.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/state_estimation/state_estimation_observable_islands.jl):
-  Examples 13 to 16 on sp_case118 and sp_case1354, with the run time per
-  step.
-- [`state_estimation_multi_area.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/state_estimation/state_estimation_multi_area.jl):
-  Example 17 on sp_case118 with its three MATPOWER areas, with bad data on
-  a tie branch.
-- New to Sparlectra? The
-  [workshop tour](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour.ipynb)
-  builds a network from scratch step by step.
-- [Slack types and short-circuit currents](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_slack_short_circuit.ipynb):
-  the grid-connection notebook: slack representations and IEC 60909-0
-  fault currents.
-- [State Estimation](https://welthulk.github.io/Sparlectra.jl/state_estimation/):
-  the full documentation: observability analysis, PMU angle measurements,
-  bad-data handling, and the measurement model.
-- [State-Estimation Configuration](https://welthulk.github.io/Sparlectra.jl/state_estimation_configuration/):
-  every `state_estimation.*` configuration key.
+- [Bad data and parameter estimation](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_se_diagnostics.ipynb)
+- [`state_estimation_observable_islands.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/state_estimation/state_estimation_observable_islands.jl)
+- [`state_estimation_multi_area.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/state_estimation/state_estimation_multi_area.jl)
+- [Workshop tour](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour.ipynb)
+- [Slack types and short-circuit currents](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_slack_short_circuit.ipynb)
+- [State Estimation](https://welthulk.github.io/Sparlectra.jl/state_estimation/) and
+  [its configuration keys](https://welthulk.github.io/Sparlectra.jl/state_estimation_configuration/)
 

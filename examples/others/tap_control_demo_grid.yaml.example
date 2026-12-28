@@ -31,7 +31,7 @@ oltc:
 pst:
   target_branch_from: Grid_B
   target_branch_to: MV_B
-  p_target_mw: -53.0
+  p_target_mw: 32.0
   deadband_p_mw: 8.0
   max_outer_iters: 12
   phase_min_deg: -15.0
@@ -43,7 +43,7 @@ schraeg:
   target_vm_pu: 0.99
   target_branch_from: MV_A
   target_branch_to: MV_B
-  p_target_mw: 8.5
+  p_target_mw: 13.0
   deadband_vm_pu: 0.02
   deadband_p_mw: 8.0
   max_outer_iters: 20

@@ -14,17 +14,13 @@
 
 # # Transformer taps: moving voltage, moving power
 #
-# > **Level: Advanced**, companion of basic-tour chapter 4.
+# > **Level: Advanced**, goes with chapter 4 of the basic tour.
 #
-# A transformer enters the power flow with exactly two adjustable numbers:
-# the winding ratio $\tau$ and the phase shift $\varphi$. The ratio tap
-# (OLTC) moves $\tau$ and thereby VOLTAGE; the phase tap (PST, in German a
-# Schrägregler) moves $\varphi$ and thereby ACTIVE POWER. In this notebook
-# you compute real tap positions with the device formulas of
-# [Sparlectra.jl](https://github.com/Welthulk/Sparlectra.jl), watch each
-# tap type move its quantity, close the loop with the outer phase-tap
-# controller, and finish with a three-winding transformer carrying a tap
-# on one leg.
+# A transformer has two adjustable values, the ratio $\tau$ and the phase shift
+# $\varphi$. The ratio tap (OLTC) changes the voltage, the phase tap (PST, in
+# German Schrägregler) the active power. The notebook shows both, then a
+# controller for the phase tap and a three-winding transformer with a tap on one
+# leg.
 
 #nb # ## Setup
 #nb # This notebook runs in the workshop folder that the installer sets up
@@ -39,17 +35,8 @@
 
 # ## Warm-up and shared helpers
 #
-# Julia compiles each function on first use. This cell loads the package
-# and defines what the chapters share (the `solve!` helper, `bus_vm` and
-# the network builders of all chapters), so any chapter can run on its own
-# after it; a code cell that uses a name from another cell says so in a
-# comment. Its last line, `warmup()`, runs every path the chapters
-# exercise once (power flow, the tap device formulas, the phase-tap
-# control loop with its $X(\alpha)$ characteristic, the 3WT star
-# equivalent), so nothing stalls mid-workshop; its code is in
-# `workshops/lit/warmup/workshop_transformers.jl` of the package. How long the
-# warm-up takes depends on the machine; every later cell then runs without compile
-# pauses.
+# Run this cell first, then any chapter. `warmup()` compiles everything once and
+# takes a while.
 
 using Sparlectra
 using Printf
@@ -130,9 +117,8 @@ warmup()
 
 # ## Two taps, two jobs
 #
-# Every transformer branch is stamped into the Y-bus as (see the
-# [Branch Model](https://welthulk.github.io/Sparlectra.jl/branchmodel/)
-# page):
+# The admittance matrix of a transformer (see
+# [Branch Model](https://welthulk.github.io/Sparlectra.jl/branchmodel/)):
 #
 # ```math
 # Y_{br} = \begin{bmatrix}
@@ -143,26 +129,18 @@ warmup()
 # \end{bmatrix}
 # ```
 #
-# $\tau$ scales voltage magnitude across the transformer, so the RATIO tap
-# is the voltage lever. $\varphi$ shifts the voltage ANGLE, and since
-# $P \sim \sin(\delta_1 - \delta_2)$, the PHASE tap is the active-power
-# lever. Sparlectra ships the device math for both:
-# `PowerTransformerTaps` with `calcRatioTapCorrection` for the OLTC, and
-# `PhaseTapChangerModel` with `calcPhaseTapAngleRatio` for the PST.
+# The ratio $\tau$ scales the voltage. $\varphi$ shifts the angle, and
+# $P \sim \sin(\delta_1 - \delta_2)$. `calcRatioTapCorrection` and
+# `calcPhaseTapAngleRatio` compute both values from the tap position.
 #
 # ## Chapter 1: the ratio tap (OLTC) moves voltage
 #
-# **Example 1: the ratio tap moves voltage.** A 380/110 kV transformer
-# feeds a 60 MW load. The OLTC has 19 positions
-# (-9 to +9) of 3.8 kV each, exactly 1 percent of 380 kV per step. We
-# compute $\tau$ for a few positions with the device formula and watch the
-# load-side voltage follow:
+# **Example 1: the ratio tap moves voltage.** A 380/110 kV transformer feeds
+# 60 MW. The OLTC has positions -9 to +9 with 3.8 kV each, 1 percent of 380 kV.
 #
 # ```text
 #   S (slack, 380 kV) --- line --- A ==OLTC== B (110 kV, load 60 MW)
 # ```
-#
-# `feeder` is defined in the warm-up cell at the top.
 
 ## uses: bus_vm, feeder (warm-up cell)
 println("OLTC A-B: ratio tau from the device formula, voltage at load bus B from the power flow")
@@ -174,20 +152,14 @@ for step in (-5, 0, 5)
   @printf("  %8d   %8.4f   %10.4f\n", step, tau, bus_vm(net, "B"))
 end
 
-# Reading aid (Example 1): five steps move tau by 5 percent and the load voltage by
-# roughly the same amount, in the opposite direction: raising tau means
-# more turns on the primary, so the secondary voltage drops. This manual
-# sweep is exactly what the OLTC CONTROLLER automates against a voltage
-# target; the closed loop is chapter 4 of the
+# Five steps change tau by 5 percent and the load voltage by about the same in
+# the other direction. A controller that does this for a voltage target is in
+# chapter 4 of the
 # [workshop tour](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour.ipynb).
 #
 # ## Chapter 2: the phase tap (PST) moves power
 #
-# **Example 2: the phase tap moves power.** Now the loop network every
-# PST lives for: a transformer in parallel with
-# a line. Without a phase shift the flow splits by impedance and stays
-# put. Every phase-tap step tilts the angle across the transformer and
-# REROUTES active power between the two parallel paths:
+# **Example 2: the phase tap moves power.** A PST in parallel with a line:
 #
 # ```text
 #        +=== PST (tau, phi) ===+
@@ -195,12 +167,8 @@ end
 #        +------- line ---------+
 # ```
 #
-# `pst_loop` (this network) is defined in the warm-up cell at the top.
-#
-# The asymmetrical PST (the classical Schrägregler) injects its boost
-# voltage at a winding angle, here 60 degrees; each step therefore changes
-# BOTH the angle and, slightly, the ratio. `calcPhaseTapAngleRatio`
-# returns the effective pair for a given step:
+# An asymmetrical PST adds its voltage at a winding angle, here 60 degrees, so
+# each step changes the angle and slightly the ratio.
 
 ## uses: pst_loop (warm-up cell)
 pst = step -> PhaseTapChangerModel(kind = :asymmetrical, step = step, lowStep = -8, highStep = 8, neutralStep = 0, voltage_step_increment = 0.0125, winding_connection_angle_deg = 60.0)
@@ -213,32 +181,21 @@ for step in (-6, 0, 6)
   @printf("  %8d   %9.2f   %8.4f   %10.1f   %11.1f\n", step, tap.effective_shift_deg + 0.0, tap.effective_ratio, get_branch_p_from_to_mw(net, "S", "M"), net.branchVec[2].fBranchFlow.pFlow)
 end
 
-# Reading aid (Example 2): at neutral the transformer takes the larger share (it has
-# the lower reactance). Six steps of phase shift swing about 25 MW from
-# one parallel path to the other while the sum of both paths stays 70 MW
-# plus losses: the PST does not produce power, it REROUTES it. At step 6
-# the PST carries more than the load and the line carries a few MW back
-# from M to S (negative P line). The
-# `:symmetrical` kind does the same with tau pinned to exactly 1.0 (pure
-# angle, no voltage side effect). A quadrature booster is the
-# `:asymmetrical` kind with a winding angle of 90 degrees. Its ratio is
-# not 1.0 either: it drops slightly below 1.0 as the step moves away from
-# neutral in either direction.
+# At neutral the transformer carries more, it has the lower reactance. Six steps
+# move about 25 MW from one path to the other, the sum stays 70 MW plus losses.
+# At step 6 the PST carries more than the load and the line carries a few MW back
+# from M to S (negative P).
 #
-# ## Chapter 3: closing the loop, and the X(alpha) subtlety
+# With `:symmetrical` tau stays at 1.0. A quadrature booster is `:asymmetrical`
+# with 90 degrees; its ratio drops slightly below 1.0 away from neutral.
 #
-# **Example 3: closing the loop.** In operation nobody dials raw steps: a
-# target flow is given and the
-# outer control loop moves the tap, here on the same S/M/L parallel-path
-# loop as Example 2 (diagram there), with the source raised to 1.02 pu.
-# `addPowerTransformerControl!` with
-# `control_phase = true` regulates the active power through the
-# transformer. One physical subtlety makes the difference to Example 2:
-# a real PST's series reactance is not constant, it follows the device
-# characteristic $X(\alpha)$ as the boost winding moves. Attach a
-# `PhaseTapChangerModel` with `x_min`/`x_max` to the winding and every
-# accepted tap move re-stamps the branch with the reactance at the new
-# angle:
+# ## Chapter 3: the PST under control
+#
+# **Example 3: a power target.** The network of Example 2 with 1.02 pu at the
+# source. `addPowerTransformerControl!` with `control_phase = true` moves the tap
+# until the active power is at the target. The reactance of a real PST changes
+# with the angle. With `x_min` and `x_max` in the `PhaseTapChangerModel` the
+# branch gets the new reactance $X(\alpha)$ at every step:
 
 net = Net(name = "pst_ctrl", baseMVA = 100.0)
 for b in ("S", "M", "L")
@@ -270,20 +227,15 @@ println("PST S-M, settled tap:")
 @printf("  phase shift phi [deg]:           %6.1f\n", tbr.phase_shift_deg)
 @printf("  series reactance x [pu]:         %6.4f   (from X(alpha); import value 0.08)\n", tbr.x_pu)
 
-# Reading aid (Example 3): the converged reactance sits ABOVE the import-time 0.08 pu
-# because the controller left neutral and the branch follows
-# $X(\alpha)$. Without the typed model the loop would steer the same
-# target with a slightly wrong (static) reactance; the runnable
-# comparison of both variants is `exp_pst_reactance_coupling.jl` in the
-# repository.
+# The reactance ends above 0.08 pu because the tap left neutral. Without the
+# model the controller would work with the wrong, fixed reactance.
+# `exp_pst_reactance_coupling.jl` in the repository compares both.
 #
 # ## Chapter 4: the three-winding transformer
 #
-# **Example 4: the three-winding transformer.** A 3WT is solved as its
-# STAR EQUIVALENT: one auxiliary bus in the middle
-# and three two-winding legs, one per winding. A tap changer always sits
-# on ONE winding, so in the equivalent it lands on one leg. The test
-# network hangs the star between a slack feeder and an MV load:
+# **Example 4: the three-winding transformer.** A 3WT is solved as a star: an
+# auxiliary bus and three two-winding legs. A tap changer sits on one winding, so
+# it goes to one leg.
 #
 # ```text
 #   B1 (slack) ---- B2 (380 kV, HV) ==leg 1==+
@@ -295,8 +247,6 @@ println("PST S-M, settled tap:")
 #   ----  AC line    ==leg==  2WT leg of the star equivalent
 #   B5 carries the 80 MW load, B4 a 5 MVAr shunt
 # ```
-#
-# `build_3wt` is defined in the warm-up cell at the top.
 
 ## uses: build_3wt, bus_vm (warm-up cell)
 println("3WT, OLTC on the HV leg, voltage Vm [pu] from the power flow:")
@@ -306,23 +256,18 @@ for step in (0, 5)
   @printf("  %8d   %11.4f   %10.4f\n", step, bus_vm(net3wt, "B3"), bus_vm(net3wt, "B4"))
 end
 
-# Reading aid (Example 4): the tap sits on the HV leg, so BOTH output windings move
-# together, by about 5 percent for five steps; a tap on the MV leg would
-# move only B3. Here a positive step RAISES the voltage, unlike Example 1:
-# the leg runs from AUX to B2, so the ratio sits on the star-point side
-# and lifts AUX against the HV bus. One honest note: the
-# tap objects that `create3WTWindings!` can carry are not yet wired into
-# the Net-building 3WT path, so this notebook computes the correction
-# with the device formula and applies it to the leg explicitly, which is
-# the same arithmetic the wiring would do. The full three-case study
-# (OLTC, PST asymmetrical, PST symmetrical on a 3WT) is
-# `exp_3wt_phase_taps.jl` in the repository.
+# The tap is on the HV leg, so both outputs change by about 5 percent for five
+# steps. A tap on the MV leg would only move B3. A positive step raises the
+# voltage here, unlike in Example 1: the leg runs from AUX to B2, so the ratio is
+# on the side of the star point.
+#
+# The network builder does not yet use the tap objects of `create3WTWindings!`,
+# so the ratio is computed and set on the leg by hand. `exp_3wt_phase_taps.jl` in
+# the repository also has the phase taps on a 3WT.
 #
 # ## Where to go next
 #
-# - [Control Framework](https://welthulk.github.io/Sparlectra.jl/control_framework/):
-#   the OLTC and phase-tap controllers, targets, deadbands, and limits.
-# - [Branch Model](https://welthulk.github.io/Sparlectra.jl/branchmodel/):
-#   how tau and phi enter the admittance stamp.
+# - [Control Framework](https://welthulk.github.io/Sparlectra.jl/control_framework/)
+# - [Branch Model](https://welthulk.github.io/Sparlectra.jl/branchmodel/)
 # - [Workshop tour](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour.ipynb),
-#   chapter 4: the closed-loop OLTC holding a bus voltage.
+#   chapter 4

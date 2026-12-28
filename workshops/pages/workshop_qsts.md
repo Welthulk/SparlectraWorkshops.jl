@@ -4,32 +4,22 @@ EditURL = "../lit/workshop_qsts.jl"
 
 # QSTS: a day on sp_case14 in two modes
 
-> **Level: Advanced**, builds on the OLTC chapter of the basic tour.
+> **Level: Advanced**, after the OLTC chapter of the basic tour.
 
-A quasi-static time series (QSTS) solves one power flow per step of a
-series of operating states. Sparlectra has two modes. Mode A
-(`snapshots`) solves every step on its own. Mode B (`sequential`) solves
-the steps in order and carries the tap and bank positions from one step
-to the next, so the controllers act as they would over a day. This
-workshop runs the shipped example day on `sp_case14` in both modes and
-shows where the results differ.
+A quasi-static time series (QSTS) solves one power flow per step. Mode A
+(`snapshots`) solves every step on its own. Mode B (`sequential`) solves them in
+order and keeps the tap and bank positions from step to step. Here the same day
+on `sp_case14` runs in both modes.
 
 ## Warm-up and the example series
 
-Julia compiles each function on first use. This cell loads the package
-and reads the series, so any chapter can run on its own after it; a code
-cell that uses a name from another cell says so in a comment. Its last
-line, `warmup()`, runs every path the chapters use once on the first two
-steps of the day; its code is in `workshops/lit/warmup/workshop_qsts.jl` of
-the package. How long the warm-up takes depends on the machine.
+Run this cell first, then any chapter. `warmup()` compiles everything once and
+takes a while.
 
-The series is `data/qsts/sp_case14_day.qsts.zip`: the case file
-`sp_case14.scf.json` as base and 96 steps of 15 minutes. Each step is a
-list of patch operations against the base case: the eight loads follow a
-daily shape, the two machines other than the reference follow the load.
-From 14:00 to 15:45 the line `Ostheim_Neuwiese_1` (component id 26) is
-out, one more operation in those eight steps. The taps and the shunt are
-not in the series.
+The series has 96 steps of 15 minutes. Each step is a list of changes to the
+base case: the eight loads follow a daily shape, the two machines other than
+the reference follow the load. From 14:00 to 15:45 the line
+`Ostheim_Neuwiese_1` (id 26) is out. Taps and shunt are not in the series.
 
 ````@example workshop_qsts
 using Sparlectra
@@ -53,9 +43,8 @@ warmup()
 
 ## 1. The switch `qsts.mode`
 
-`runQsts` takes the run mode from the configuration key `qsts.mode`. The
-default is `off`, and with it `runQsts` refuses to run. The two other
-values are `snapshots` (mode A) and `sequential` (mode B).
+The default is `off`, and `runQsts` refuses to run. The other values are
+`snapshots` (mode A) and `sequential` (mode B).
 
 ````@example workshop_qsts
 # uses: series (warm-up cell)
@@ -72,17 +61,14 @@ println(refusal)
 
 ## 2. Mode A: every step on its own
 
-Mode A solves the base case, then every step on a fresh copy of the base
-network with the delta of the step applied, started from the base
-solution. Nothing is carried from one step to the next, so the steps can
-run in parallel. Without `qsts.snapshot_controls = true` no controller
-runs: the taps stay where the case file puts them.
+Every step starts from the base solution on a fresh copy of the network, so the
+steps can run in parallel. No controller runs unless
+`qsts.snapshot_controls = true`.
 
-`qstsValues(result, element_id, quantity)` returns one quantity of one
-element over all steps, `NaN` where a step has no value. On an SCF series
-the element id is the component id of the case file: bus 8 is
-`Moorau_20`, bus 14 `Wehrden_20`, branch 26 the line that goes out at
-14:00. An empty id selects a step quantity.
+`qstsValues(result, element_id, quantity)` returns one quantity over all steps,
+`NaN` where there is none. The ids are those of the case file: bus 8 is
+`Moorau_20`, bus 14 `Wehrden_20`, branch 26 the line that is out in the
+afternoon. An empty id selects a quantity of the step.
 
 ````@example workshop_qsts
 # uses: series (warm-up cell)
@@ -102,25 +88,20 @@ end
 println("  Moorau_20 below 0.99 pu from ", labels[findfirst(<(0.99), vm_moorau)], " to ", labels[findlast(<(0.99), vm_moorau)])
 ````
 
-Without control the evening peak (18:00 to 20:30) pulls `Moorau_20`
-below 0.99 pu, and `Wehrden_20` stays below 1.0 pu all day.
+Without control `Moorau_20` is below 0.99 pu in the evening (18:00 to 20:30),
+and `Wehrden_20` is below 1.0 pu all day.
 
 ## 3. Mode B: the day in order with controllers
 
-The file `sp_case14_day.control.yaml` holds the controllers for this
-day. The case file already has a tap controller on `Moorau_110_20`
-(target 1.0 pu at `Moorau_20`, deadband 0.01 pu); the file gives it the
-range `tap_min: 1.0`, adds a tap controller on `Wehrden_110_20` (1.0 pu
-at `Wehrden_20`) and turns the shunt at `Moorau_20` into a switched bank
-of 2.5 MVAr blocks behind the Moorau tap (`priority: 1`, target 1.01 pu,
-deadband 0.02 pu). `load_sparlectra_config` reads it, the override sets
-the mode.
+The controllers are in `sp_case14_day.control.yaml`:
 
-Each step starts from the solution of the step before and from the taps
-and bank of its end. A controller has the address `<actuator>#<kind>`:
-`30#OLTC` is the Moorau transformer, `31#OLTC` the Wehrden transformer,
-`8#MSC` the bank at bus 8. Its `position` is the tap step (0 at ratio
-1.0) or, for the bank, the number of blocks.
+- `30#OLTC`, the tap of `Moorau_110_20`: 1.0 pu at `Moorau_20`, deadband
+  0.01 pu, `tap_min: 1.0`.
+- `31#OLTC`, the tap of `Wehrden_110_20`: 1.0 pu at `Wehrden_20`.
+- `8#MSC`, the shunt at `Moorau_20` as a bank of 2.5 MVAr blocks: 1.01 pu,
+  deadband 0.02 pu, `priority: 1`, so it acts after the Moorau tap.
+
+`position` is the tap step (0 at ratio 1.0) or the number of blocks.
 
 ````@example workshop_qsts
 # uses: control_file, series (warm-up cell)
@@ -136,17 +117,15 @@ for (id, name) in zip(day.elements.controller_ids, day.elements.controller_names
 end
 ````
 
-The Moorau tap goes one step up at 00:45, back to its limit 1.0 at
-06:30 and up again at 22:00. The Wehrden tap goes two steps down in the morning and stays
-there. At 18:00 the Moorau tap is at its limit and the voltage falls
-below 0.99 pu, so the bank switches in one block. It stays in for the
-rest of the day: with the block in, the voltage stays inside the band of
-the bank.
+The Moorau tap goes up at 00:45, back to its limit 1.0 at 06:30 and up again at
+22:00. The Wehrden tap goes two steps down in the morning and stays there. At
+18:00 the Moorau tap is at its limit and the voltage falls below 0.99 pu, so
+the bank switches in one block. It stays in, because the voltage then stays
+inside the band of the bank.
 
-`qstsSwitching` lists every step in which a position changed against the
-end of the step before, with old and new position and the trigger.
-`qstsMetrics` counts the moves, finds hunting (up, down, up within
-`qsts.hunting_window` steps) and sums the loss energy.
+`qstsSwitching` lists every change with old and new position. `qstsMetrics`
+counts them, finds hunting (up, down, up within `qsts.hunting_window` steps)
+and sums the loss energy.
 
 ````@example workshop_qsts
 # uses: day (3. Mode B: the day in order with controllers)
@@ -166,16 +145,12 @@ println("  hunting patterns, all controllers:         ", Int(metric("", "n_hunti
 println("  30#OLTC Moorau, steps at the tap limit:    ", Int(metric("30#OLTC", "steps_at_limit")), " of ", length(day.steps))
 ````
 
-Six moves in 96 steps and no hunting. The loss energy is the sum of the
-step losses times 15 minutes.
+Six moves in 96 steps, no hunting.
 
 ## 4. One chart
 
-`qstsChart` draws one quantity of one element over the steps as SVG, one
-point per step with a tooltip, the band dashed. Here `Wehrden_20` in
-mode B with the deadband of its tap controller, 0.99 to 1.01 pu. A
-notebook and the documentation show the returned chart directly; its
-field `svg` holds the text for a file.
+`qstsChart` draws one quantity as SVG, the band dashed. Here `Wehrden_20` with
+the deadband of its tap controller. The field `svg` has the text for a file.
 
 ````@example workshop_qsts
 # uses: day (3. Mode B: the day in order with controllers)
@@ -188,15 +163,13 @@ println("Wehrden_20 (bus 14), Vm [pu], mode B (power flow result):")
 chart
 ````
 
-In mode A without control the same bus stays below 0.99 pu in 67 steps
-(section 2). In mode B it stays inside the band all day.
+In mode A the same bus was below 0.99 pu in 67 steps. Here it stays inside the
+band.
 
 ## 5. What differs between the modes
 
-Mode A can run the controllers too: `qsts.snapshot_controls = true` runs
-the controllers of the configuration in every step, but every step
-starts again from the taps and the bank of the case file. We run it with
-the same controller file and compare with mode B.
+With `qsts.snapshot_controls = true` mode A runs the controllers too, but every
+step starts again from the taps and the bank of the case file.
 
 ````@example workshop_qsts
 # uses: control_file, series (warm-up cell); day (3. Mode B: the day in order with controllers)
@@ -224,27 +197,15 @@ println("whole day:")
 @printf("  %-45s %6d    %6d\n", "metric rows", length(each.metrics), length(day.metrics))
 ````
 
-Step 1 is the same in both modes: mode B starts the day from the base
-solution, as mode A starts every step. After that the history decides.
+Step 1 is the same, both start from the base solution. After that:
 
-- **A deadband allows more than one position.** At 05:15 both Moorau
-  positions hold `Moorau_20` inside 0.99 to 1.01 pu. Mode A starts from
-  the case tap 1.0 and finds no reason to move; mode B still stands at
-  1.0125 from 00:45 and finds no reason either.
-- **In mode A the position follows the load.** The Wehrden tap changes
-  between consecutive steps ten times in mode A and twice in mode B. A
-  change in mode A is no switching operation: each step searches its
-  position from the tap of the case file.
-- **Mode B keeps the bank in.** At 20:45 mode A starts with the bank off;
-  `Moorau_20` at 0.991 pu lies inside the band of the bank, so it stays
-  off. Mode A reports no controller values, so its bank column reads
-  n/a. Mode B carries the block from 18:00 into the night, and the
-  voltage is above 1.0 pu.
-- **Mode B is cheaper per step.** It starts each step from the step
-  before; mode A needs more than twice the Newton iterations.
-- **Only mode B counts.** Switching list and metrics exist in mode B
-  only; `writeQstsResults` writes `qsts_switching.csv` and
-  `qsts_metrics.csv` for it.
+- At 05:15 the Moorau tap is at 1.0 in mode A and at 1.0125 in mode B. Both
+  are inside the deadband, so neither moves.
+- The Wehrden tap changes ten times in mode A and twice in mode B. Mode A
+  searches the position from the case file in every step.
+- At 20:45 the bank is off in mode A, 0.991 pu is inside its band. In mode B
+  the block is still in from 18:00. Mode A reports no controller values (n/a).
+- Mode A needs more than twice the Newton iterations.
 
 | | Mode A, `snapshots` | Mode B, `sequential` |
 |---|---|---|
@@ -256,8 +217,8 @@ solution, as mode A starts every step. After that the history decides.
 
 ## 6. The result files
 
-`writeQstsResults` writes the long table, the steps, the elements and a
-manifest. Mode B adds the switching list and the metrics.
+`writeQstsResults` writes the values, the steps, the elements and a manifest.
+Mode B adds the switching list and the metrics.
 
 ````@example workshop_qsts
 # uses: day (3. Mode B: the day in order with controllers); plain (2. Mode A: every step on its own)
@@ -272,10 +233,8 @@ println("mode B: ", join(basename.(files_b), ", "))
 
 ## Where to go from here
 
-- [QSTS: Snapshot Series](https://welthulk.github.io/Sparlectra.jl/qsts/): the modes, the series format, the
-  result quantities and the configuration keys.
-- The example `examples/others/exp_scf_series.jl` runs the same day as a
-  script and solves one step by hand with `apply!` and `runpf!`.
-- In the Web UI the button **QSTS** runs a series file and shows the
-  chart of any bus or branch.
+- [QSTS: Snapshot Series](https://welthulk.github.io/Sparlectra.jl/qsts/):
+  series format, result quantities, configuration keys.
+- `examples/others/exp_scf_series.jl` runs the same day as a script.
+- The button **QSTS** in the Web UI runs a series file and draws the charts.
 

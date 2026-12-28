@@ -2,50 +2,27 @@
 EditURL = "../lit/workshop_tour_control.jl"
 ```
 
-SPDX-License-Identifier: AGPL-3.0-or-later
-Copyright 2023-2026 Udo Schmitz
-
-file: workshops/lit/workshop_tour_control.jl
-purpose: Literate.jl source of the workshop tour part 3, coordinated
-         transformer control: why parallel transformers must not be
-         regulated independently (circulating reactive power), the
-         master/slave group (#322), and the CGMES mapping via shared
-         RegulatingControl objects.
-
 # The Sparlectra workshop tour, part 3: coordinated control
 
-> **Level: Advanced and up.** You should have the
-> [basic tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour/)
-> behind you (building nets, reading results, chapter 4's tap control);
-> the [advanced tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour_advanced/)
-> is helpful but not required.
+> **Level: Advanced and up.** You should know the
+> [basic tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour/), above all chapter 4 on tap control. The
+> [advanced tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour_advanced/)
+> helps but is not required.
 
-Every real substation has them: two or three transformers in parallel
-between the same busbars, regulated as ONE unit. This part of the
-workshop is about why "as one unit" is not optional, what goes wrong
-when each transformer brings its own controller, and how the
-master/slave group models the coordinated regulation, down to the CGMES
-data that describes it.
+Two or three transformers in parallel between the same busbars have to be
+regulated together. This part shows what happens when they are not, and how the
+master/slave group does it.
 
-1. The substation, and a first innocent solve
-2. The circulating-current trap: misaligned taps
-3. Why two independent controllers make it worse
+1. The substation
+2. Circulating current with different taps
+3. Two independent controllers
 4. The master/slave group
-5. Where the data comes from: CGMES RegulatingControl
+5. The data in CGMES
 
 ## Warm-up and shared helpers
 
-Julia compiles each function on first use. This cell loads the package
-and defines what the examples share (the substation builder, the
-`solve!` helper and the branch ids `trafo_ids` of both units), so any
-example can run on its own after it; a code cell that uses a name from
-another cell says so in a comment. Its last line, `warmup()`, runs every
-path the examples exercise once (power flow, tap controller
-registration, the master/slave group in the outer control loop, the
-element view), so nothing stalls mid-workshop; its code is in
-`workshops/lit/warmup/workshop_tour_control.jl` of the package. How long the
-warm-up takes depends on the machine; every later cell then runs without compile
-pauses.
+Run this cell first, then any example. `warmup()` compiles everything once and
+takes a while.
 
 ````@example workshop_tour_control
 using Sparlectra
@@ -99,12 +76,8 @@ warmup()
 
 ## The substation
 
-**Example 1.1: the substation, and a first innocent solve.** The study
-network is the classical two-transformer substation: a strong
-110-kV grid connection, two identical 110/20-kV units in parallel onto
-one 20-kV busbar, and a feeder load behind it. All later examples run
-fresh copies of this network (`build_substation`, defined in the
-warm-up cell at the top together with `solve!` and `trafo_ids`).
+**Example 1.1: the substation.** Two identical 110/20 kV units feed one busbar
+with a load behind it. All later examples use fresh copies of this network.
 
 ```text
            HV (110 kV, slack 1.02 pu)
@@ -128,18 +101,13 @@ for (k, br) in enumerate(t0)
 end
 ````
 
-Reading aid (Example 1.1): identical units, identical taps, so the load
-splits evenly. This is the healthy state every coordination scheme
-wants to preserve.
+Same units, same taps, so the load splits evenly.
 
 ## The circulating-current trap
 
-**Example 2.1: misaligned taps.** Now the deliberate mistake, on a fresh
-copy of the Example 1.1 substation (diagram above): T1 steps four taps
-UP, T2 four taps DOWN.
-The busbar voltage barely moves (the two errors cancel at the LV node),
-but the RATIO MISMATCH drives a reactive current around the
-HV-T1-LV-T2-HV loop that does nothing except heat both transformers:
+**Example 2.1: misaligned taps.** T1 goes four taps up, T2 four taps down. The
+busbar voltage hardly changes, but a reactive current flows around the loop
+HV-T1-LV-T2-HV and heats both transformers:
 
 ````@example workshop_tour_control
 # uses: build_substation, solve! (warm-up cell); net0 (Example 1.1)
@@ -159,23 +127,14 @@ println("  aligned taps (Example 1.1):   ", round(get_bus_vm_pu(net0, "LV"); dig
 println("  misaligned taps:              ", round(get_bus_vm_pu(net1, "LV"); digits = 4))
 ````
 
-Reading aid (Example 2.1): the load still needs only 12 MVAr, but the
-loop now pushes
-tens of MVAr through one unit and pulls them back through the other,
-with opposite signs: that difference is pure circulation. Nothing in the
-busbar voltage betrays it; you have to look at the per-unit flows. THIS
-is why parallel transformers are regulated together: every scheme that
-can leave the taps apart will eventually produce this picture.
+The load needs 12 MVAr. Tens of MVAr go through one unit and come back through
+the other. The busbar voltage does not show it, only the flows per unit do.
 
 ## Why two independent controllers make it worse
 
-**Example 3.1: two independent controllers.** The tempting setup, one
-voltage controller per transformer on the same busbar target, is
-exactly such a scheme (again a fresh copy of the Example 1.1
-substation). Each controller measures the same voltage but steps its
-own tap; nothing forces the two taps to move together. Sparlectra warns
-at registration when a second independent tap controller targets an
-already-regulated bus:
+**Example 3.1: two independent controllers.** Each controller measures the same
+voltage and moves its own tap. Nothing keeps the two taps together. Sparlectra
+warns when a second tap controller is added for the same bus:
 
 ````@example workshop_tour_control
 # uses: build_substation, trafo_ids (warm-up cell)
@@ -185,42 +144,32 @@ addPowerTransformerControl!(net2; trafo = trafo_ids[1], mode = :voltage, target_
 addPowerTransformerControl!(net2; trafo = trafo_ids[2], mode = :voltage, target_bus = "Feeder", target_vm_pu = 1.0)
 ````
 
-Reading aid (Example 3.1): the warning (look above) says it plainly:
-two controllers
-on one voltage fight each other via circulating reactive power. On
-well-behaved cases they may happen to move in lockstep; on any
-asymmetry (unequal starting taps, one unit at a range end, measurement
-ordering) they drift apart, and each tap step apart is one more notch
-of circulation. The warning is a warning, not an error, because odd but
-legitimate topologies exist; for parallel units the supported form is
-the group.
+The two may move in step by chance. With different starting taps or one unit at
+the end of its range they drift apart, and every step apart adds circulating
+current. It is only a warning because there are networks where this setup is
+right. For parallel units use the group.
 
 ## The master/slave group
 
-**Example 4.1: the master/slave group.** One controller owns the group
-(once more the substation of Example 1.1): the MASTER runs the ordinary
-discrete voltage loop, and every accepted master step is mirrored onto the
-FOLLOWERS step-synchronously (whole steps of each follower's own
-`tap_step`, clamped to its range). Followers cannot carry their own
-ratio controller and cannot follow two groups; both are enforced at
-registration.
+**Example 4.1: the master/slave group.** The master runs the voltage loop, and
+the followers copy each of its steps (in steps of their own `tap_step`, clamped
+to their range). A follower cannot have its own ratio controller and cannot be
+in two groups.
 
-One subtlety deserves attention: the DEADBAND. Two synchronized units
-move the busbar voltage twice as far per step as one unit, so the
-group's deadband must cover at least half of that aggregated step
-effect, or the loop cannot settle between two group steps:
+Mind the deadband. Two units together move the voltage twice as far per step,
+so the deadband must cover at least half of that, or the loop does not settle:
 
 ````@example workshop_tour_control
 # uses: build_substation, trafo_ids (warm-up cell)
 net3 = build_substation("group")
-addPowerTransformerControl!(net3; trafo = trafo_ids[1], followers = [trafo_ids[2]], mode = :voltage, target_bus = "Feeder", target_vm_pu = 1.03, deadband_vm_pu = 5e-3)
+addPowerTransformerControl!(net3; trafo = trafo_ids[1], followers = [trafo_ids[2]], mode = :voltage, target_bus = "Feeder", target_vm_pu = 1.03, deadband_vm_pu = 7e-3)
 res = run_control!(net3)
 b1 = Sparlectra.find_trafo_branch(net3, trafo_ids[1])
 b2 = Sparlectra.find_trafo_branch(net3, trafo_ids[2])
 calcNetLosses!(net3)
 println("group control loop: status = ", res.status)
 println("Feeder voltage Vm [pu]:")
-println("  target of the master:            1.0300 (deadband +/- 0.005)")
+println("  target of the master:            1.0300 (deadband +/- 0.007)")
 println("  computed after control:          ", round(get_bus_vm_pu(net3, "Feeder"); digits = 4))
 println("Tap ratio [-] after control:")
 println("  T1 (master):                     ", round(b1.tap_ratio; digits = 4))
@@ -233,40 +182,26 @@ for e in controllableElements(net3)
 end
 ````
 
-Reading aid (Example 4.1): the master stepped, the follower mirrored,
-the taps stayed aligned, and the reactive power splits evenly again: the
-healthy picture from Example 1.1, now WITH the voltage target met.
-Declaratively the same group is one `power_transformer` entry with a
-`followers` list under `control.controllers`.
+The taps are the same, the reactive power splits evenly and the voltage is
+inside the deadband. In a configuration file the group is one
+`power_transformer` entry with a `followers` list under `control.controllers`.
 
 ## Where the data comes from: CGMES RegulatingControl
 
-CGMES models the group directly. Every tap changer may reference a
-`RegulatingControl` object (`TapChanger.TapChangerControl`) carrying the
-target (`mode`, `targetValue`, `targetDeadband`, the regulated
-`Terminal`); several tap changers referencing ONE such object ARE the
-regulated parallel group. There is no explicit master in the standard;
-the per-changer `controlEnabled` flag expresses master/follower by tool
-convention.
+In CGMES a tap changer refers to a `RegulatingControl`
+(`TapChanger.TapChangerControl`) with the target (`mode`, `targetValue`,
+`targetDeadband`, the regulated `Terminal`). Several tap changers with the same
+object are a group. The standard has no master.
 
-Sparlectra's importer (`importCGMES(...; tap_control = true)`) groups by
-the shared object: the first enabled tap changer of a control becomes
-the master, every further one joins as a follower, reported in the
-import messages as `follows the group of ...`. Without that grouping, a
-delivery with a regulated parallel pair would import as two independent,
-fighting controllers, the exact trap of Example 3.1, produced
-straight from the data with no user error involved. Tap changers with
-`controlEnabled = false` stay at their fixed position.
+With `importCGMES(...; tap_control = true)` the first enabled tap changer
+becomes the master and the others follow; the import messages say `follows the
+group of ...`. Tap changers with `controlEnabled = false` stay at their
+position.
 
 ## Where to go next
 
-- [Control Framework](https://welthulk.github.io/Sparlectra.jl/control_framework/):
-  the group's theory section, the hook interface, and the declarative
-  controller configuration.
-- [Transformer taps notebook](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_transformers.ipynb):
-  the single-unit tap mechanics this part builds on.
-- [Workshop tour, advanced](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour_advanced.ipynb):
-  FACTS limits, N-1, state estimation, threads.
-- [CGMES Import](https://welthulk.github.io/Sparlectra.jl/cgmes_import/):
-  how deliveries map onto the network model.
+- [Control Framework](https://welthulk.github.io/Sparlectra.jl/control_framework/)
+- [Transformer taps notebook](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_transformers.ipynb)
+- [Workshop tour, advanced](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour_advanced.ipynb)
+- [CGMES Import](https://welthulk.github.io/Sparlectra.jl/cgmes_import/)
 

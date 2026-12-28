@@ -76,6 +76,27 @@ function run_workshop_tests()
       @test (f, Base.invokelatest(rewrite, lines) == lines) == (f, true)
     end
   end)() end
+  @testset "No workshop paragraph begins with inline math" begin (function ()
+    # the Markdown parser of Julia turns a formula at the start of a paragraph
+    # or list item into a line of its own, and the sentence on the docs page
+    # goes on without its first word
+    pages_dir = joinpath(dirname(abspath(SparlectraWorkshops.lit_dir())), "pages")
+    found = String[]
+    for f in sort!(filter(endswith(".md"), readdir(pages_dir)))
+      in_fence = false
+      previous = ""
+      for (i, line) in enumerate(eachline(joinpath(pages_dir, f)))
+        if startswith(lstrip(line), "```")
+          in_fence = !in_fence
+        elseif !in_fence
+          starts_block = isempty(strip(previous)) || occursin(r"^\s*([-*+]|\d+\.)\s", line)
+          starts_block && occursin(r"^\s*(([-*+]|\d+\.)\s+)?\$[^$]", line) && push!(found, "$(f):$(i)")
+        end
+        previous = line
+      end
+    end
+    @test found == String[]
+  end)() end
   @testset "Workshop notebooks run cell by cell" begin (function ()
     # what a participant runs is the notebook, not the Literate script:
     # every code cell of every committed notebook, in order, in a fresh

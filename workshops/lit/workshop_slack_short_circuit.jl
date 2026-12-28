@@ -9,33 +9,20 @@
 
 # # Slack types and short-circuit currents
 #
-# > **Level: Advanced**, companion of basic-tour chapter 3.
+# > **Level: Advanced**, goes with chapter 3 of the basic tour.
 #
-# Every AC power flow needs one bus that balances the network: the *slack*.
-# But the real grid connection is not an infinitely stiff busbar; it is the
-# superordinate network behind an impedance, and it also determines how much
-# short-circuit current arrives at your buses. In this notebook you model one
-# and the same grid connection three ways with
-# [Sparlectra.jl](https://github.com/Welthulk/Sparlectra.jl) and compare the
-# results, then reuse the connection's declared short-circuit power for an
-# IEC 60909-0 short-circuit calculation:
+# One grid connection modeled in three ways, then its short-circuit currents by
+# IEC 60909-0:
 #
-# 1. **Ideal slack**: the connection bus holds voltage magnitude and angle,
-#    no matter what.
-# 2. **Non-ideal external-grid source**: the reference voltage sits behind
-#    the feeder impedance $Z_Q = U_n^2 / S_k''$, so the connection-bus
-#    voltage droops under load.
-# 3. **Distributed slack**: the active-power imbalance is picked up by the
-#    generators according to participation factors, a steady-state
-#    sharing rule, not a model of the frequency control.
+# 1. **Ideal slack**: the bus holds voltage and angle.
+# 2. **Non-ideal source**: the reference voltage is behind the feeder impedance
+#    $Z_Q = U_n^2 / S_k''$, so the voltage at the bus drops under load.
+# 3. **Distributed slack**: the generators share the active imbalance by
+#    participation factors. This is a steady-state rule, not a model of the
+#    frequency control.
 #
-# The theory behind the comparison is on
-# [Slack Bus and External Grid Sources](https://welthulk.github.io/Sparlectra.jl/slack_vs_source/);
-# the short-circuit method is documented in the
-# [Short-Circuit Compendium](https://welthulk.github.io/Sparlectra.jl/short_circuit/).
-#
-# The test network is an eight-bus ring with two cross-ties (the middle
-# verticals B2-B7 and B3-B6); the grid connection under study sits at B1:
+# Theory: [Slack Bus and External Grid Sources](https://welthulk.github.io/Sparlectra.jl/slack_vs_source/)
+# and [Short-Circuit Compendium](https://welthulk.github.io/Sparlectra.jl/short_circuit/).
 #
 # ```text
 #  (grid connection)
@@ -57,17 +44,8 @@
 
 # ## Warm-up and shared helpers
 #
-# Julia compiles each function on first use. This cell defines what the
-# scenarios share (the `using` clause, the `solve!` helper and the network
-# builder `build_grid`), so any scenario can run on its own after it; a
-# code cell that uses a name from another cell says so in a comment. Its
-# last line, `warmup()`, runs every path the notebook exercises once (the
-# power-flow solver with ideal slack, external-grid source and distributed
-# slack, the result tables, and the IEC 60909 short-circuit engine with
-# its printout), so nothing stalls mid-notebook; its code is in
-# `workshops/lit/warmup/workshop_slack_short_circuit.jl` of the package. How
-# long the warm-up takes depends on the machine; every later cell then runs without
-# compile pauses.
+# Run this cell first, then any scenario. `warmup()` compiles everything once and
+# takes a while.
 
 using Sparlectra
 using Printf
@@ -132,97 +110,63 @@ warmup()
 
 # ## The study network
 #
-# A meshed 110 kV ring `B1..B8` with two chords, the eight-bus ring drawn
-# in the introduction above, two PV generators (60 MW at
-# `B3`, 40 MW at `B6`) and 160 MW of load. Scheduled generation deliberately
-# undershoots the load, so the grid connection at `B1` has to import a
-# visible amount of power: that import is what makes the three slack
-# representations distinguishable.
+# A 110 kV ring with two chords, generators at `B3` (60 MW) and `B6` (40 MW) and
+# 160 MW of load. The missing 60 MW come from the grid connection at `B1`.
 #
-# `addExternalGrid!` models the connection as an IEC 60909-0 network feeder:
-# it creates the load-flow side (ideal slack by default, non-ideal source
-# with `internal_impedance = true`) **and** records the declared
+# `addExternalGrid!` adds the connection as slack or, with
+# `internal_impedance = true`, as non-ideal source. It also stores the
 # short-circuit power ($S_{k,\mathrm{max}}'' = 2000$ MVA,
-# $S_{k,\mathrm{min}}'' = 1500$ MVA) for the short-circuit engine.
-#
-# `build_grid` is defined in the warm-up cell at the top.
+# $S_{k,\mathrm{min}}'' = 1500$ MVA).
 
 # ## Scenario 1: ideal slack
 #
-# **Example 1: the ideal slack.** The default: the connection bus `B1`
-# becomes the reference (REF) bus and holds exactly 1.02 pu at 0° while
-# absorbing whatever active and reactive power the network is missing.
+# **Example 1: the ideal slack.** `B1` holds 1.02 pu at 0° and takes whatever is
+# missing.
 
 ## uses: build_grid, solve! (warm-up cell)
 net_slack = build_grid(:slack)
 etime, ite = solve!(net_slack)
 printACPFlowResults(net_slack, etime, ite, 1e-8)
 
-# Reading aid (Example 1): the `SLACK` row at `B1` imports the scheduled
-# 60 MW imbalance plus all network losses, and `B1` sits at exactly
-# 1.02 pu / 0.000°: the ideal, infinitely stiff busbar.
+# The `SLACK` row imports the 60 MW plus the losses.
 
 # ## Scenario 2: non-ideal external-grid source
 #
-# **Example 2: the non-ideal external-grid source.** With
-# `internal_impedance = true` the reference voltage moves to a hidden
-# internal bus `B1__extgrid_int` behind the feeder impedance
-# $z_{pu} = \mathrm{baseMVA} / S_k'' = 100/2000 = 0.05$ (split by the
-# declared $R/X = 0.1$). The terminal bus `B1` becomes an ordinary solved
-# bus.
+# **Example 2: the non-ideal external-grid source.** The reference voltage moves
+# to a hidden bus `B1__extgrid_int` behind the feeder impedance
+# $z_{pu} = \mathrm{baseMVA} / S_k'' = 100/2000 = 0.05$ with $R/X = 0.1$.
 
 ## uses: build_grid, solve! (warm-up cell)
 net_source = build_grid(:source)
 etime, ite = solve!(net_source)
 printACPFlowResults(net_source, etime, ite, 1e-8)
 
-# Reading aid (Example 2): look at the **first row**. The terminal bus
-# `B1` is now an ordinary `PQ` bus at about 1.009 pu and -1.6°, below
-# the 1.02 pu
-# setpoint. The setpoint itself is held by the hidden internal bus
-# `B1__extgrid_int` in the **last row** (type `SOURCE`, exactly 1.020 pu at
-# 0°, the actual angle reference): the import current drops the difference
-# between those two rows across the feeder impedance. The stiffer the
-# declared $S_k''$, the smaller the droop; for $S_k'' \to \infty$ this
-# variant degenerates to Example 1.
+# `B1` (first row) is a `PQ` bus with about 1.009 pu and -1.6°. The setpoint of
+# 1.02 pu is at the hidden bus in the last row, type `SOURCE`. The difference is
+# the voltage drop of the import over the feeder impedance. A larger $S_k''$
+# makes it smaller.
 
 # ## Scenario 3: distributed slack
 #
-# **Example 3: the distributed slack.** Examples 1 and 2 answer the
-# question "who supplies the missing power?"
-# the same way: one dedicated bus absorbs the whole imbalance plus all
-# losses. That is an accounting fiction; in a real interconnection,
-# primary control raises the output of many machines at once. The
-# distributed slack models exactly that. The solver gains one unknown, the
-# total correction `lambda_P`, and every participating generator covers
-# its share `alpha * lambda_P`. The weights come from the scheduled output
-# (`:pg_weighted`: 60 MW gives α = 0.6 for `B3`, 40 MW gives α = 0.4 for
-# `B6`). The reference bus keeps the angle reference and the reactive
-# balance, but its active import drops to zero.
+# **Example 3: the distributed slack.** The solver gets one more unknown,
+# `lambda_P`, and each generator takes `alpha * lambda_P`. With `:pg_weighted` the
+# weights follow the scheduled output: α = 0.6 for `B3` and 0.4 for `B6`. The
+# reference bus keeps the angle and the reactive balance.
 
 ## uses: build_grid, solve! (warm-up cell)
 net_dist = build_grid(:slack)
 etime, ite = solve!(net_dist; distributed_slack_enabled = true, distributed_slack_p_mode = :pg_weighted)
 printACPFlowResults(net_dist, etime, ite, 1e-8)
 
-# Reading aid (Example 3): the bus table now carries the participation
-# directly in the columns **`dSl alpha`** and **`Pg eff MW`**: `B3`
-# picks up α = 0.6 of the
-# 61.5 MW correction (60 to 96.9 MW effective), `B6` the remaining α = 0.4
-# (40 to 64.6 MW). The `Pg` column keeps showing the *schedule*, the header
-# line above the table sums it up (mode and `lambda_P`), and the slack row
-# at `B1` no longer imports active power; only the reactive balance stays
-# with the reference bus. The branch flows confirm the pickup: summing them
-# around `B3` yields exactly the effective 96.9 MW.
+# See the columns **`dSl alpha`** and **`Pg eff MW`**: `B3` takes 0.6 of the
+# 61.5 MW and goes from 60 to 96.9 MW, `B6` from 40 to 64.6 MW. `Pg` is still the
+# schedule. `B1` imports no active power.
 #
 # ## The three scenarios side by side
 #
-# Same network, three grid-connection models: Examples 1 to 3 in one
-# table. The losses differ because the
-# flow pattern differs: in Example 3 the extra power from `B3` and `B6`
-# travels longer paths through the ring, and in Example 2 the feeder
-# branch itself dissipates a share. (A negative Q loss means the line
-# charging produces more reactive power than the flows consume.)
+# The losses differ because the flows differ. In Example 2 the feeder impedance
+# has losses too. A negative Q loss means the line charging is larger than what
+# the flows consume.
 
 ## uses: net_dist (Example 3); net_slack (Example 1); net_source (Example 2)
 @isdefined(net_dist) || error("Run Example 3 first: it sets up net_dist.")
@@ -241,26 +185,18 @@ end
 
 # ## Short-circuit currents (IEC 60909-0)
 #
-# **Example 4: the IEC 60909-0 short-circuit sweep.** The external grid is
-# more than a voltage boundary condition: its declared
-# short-circuit power says how much fault current the superordinate network
-# can deliver. The sweep runs on the Example 1 network (`net_slack`), the
-# same eight-bus ring. `runShortCircuit!` replaces the operating state by the
-# equivalent voltage source at the fault location and computes the initial
-# symmetrical short-circuit current $I_k''$, power $S_k''$, and peak current
-# $i_p$ per fault bus. Only sources with **declared** short-circuit data
-# contribute; here that is the feeder at `B1`. The two generators carry no
-# short-circuit attributes, so they are simply not short-circuit sources in
-# this sweep; near those machines the real fault level would be somewhat
-# higher than the feeder-only result below.
+# **Example 4: the IEC 60909-0 short-circuit sweep.** `runShortCircuit!` computes
+# the initial current $I_k''$, the power $S_k''$ and the peak current $i_p$ for a
+# fault at each bus. Only sources with short-circuit data count, here the feeder
+# at `B1`. The two generators have none, so near them the real currents would be
+# higher.
 
 ## uses: net_slack (Example 1)
 @isdefined(net_slack) || error("Run Example 1 first: it sets up net_slack.")
 sc_max = runShortCircuit!(net_slack; case = :max)
 printShortCircuitResult(sc_max)
 
-# The minimum case (protection sensitivity) uses the declared
-# $S_{k,\mathrm{min}}'' = 1500$ MVA and the lower IEC 60909-0 voltage
+# The minimum case uses $S_{k,\mathrm{min}}'' = 1500$ MVA and the lower voltage
 # factor $c_\mathrm{min}$:
 
 ## uses: net_slack (Example 1, Example 4)
@@ -268,24 +204,15 @@ printShortCircuitResult(sc_max)
 sc_min = runShortCircuit!(net_slack; case = :min)
 printShortCircuitResult(sc_min)
 
-# Reading aid (Example 4): $I_k''$ is largest at the connection bus `B1`, whose
-# short-circuit level is exactly the declared feeder strength (2000 MVA
-# resp. 1500 MVA), and decays with electrical distance as line impedance
-# accumulates in the fault loop; `B4`, the electrically farthest bus, sees
-# less than a third of the connection-bus current.
+# At `B1` the short-circuit power is that of the feeder (2000 and 1500 MVA). It
+# falls with the distance; `B4` has less than a third of the current of `B1`.
 #
 # ## Where to go next
 #
-# - New to Sparlectra? Chapter 1 of the
-#   [workshop tour](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour.ipynb)
-#   builds a network from scratch step by step.
-# - [Slack Bus and External Grid Sources](https://welthulk.github.io/Sparlectra.jl/slack_vs_source/):
-#   the full theory: why the load flow needs a slack, the source model, and
-#   how the equation system changes.
+# - [Workshop tour](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour.ipynb)
+# - [Slack Bus and External Grid Sources](https://welthulk.github.io/Sparlectra.jl/slack_vs_source/)
 # - [Distributed slack notebook](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_distributed_slack.ipynb):
-#   where the participation weights come from (schedule, headroom, imported
-#   APF/normalPF, explicit) and the fallback when no participant is valid.
-# - [Short-Circuit Compendium](https://welthulk.github.io/Sparlectra.jl/short_circuit/):
-#   method, c-factors, safety flagging, and CGMES-fed short circuits.
-# - `examples/powerflow/exp_external_grid_comparison.jl` in the repository:
-#   the same comparison as a script, tabulated bus by bus.
+#   all weight modes
+# - [Short-Circuit Compendium](https://welthulk.github.io/Sparlectra.jl/short_circuit/)
+# - `examples/powerflow/exp_external_grid_comparison.jl`: the comparison as a
+#   script

@@ -22,7 +22,7 @@ function warmup()
   t_pf = @elapsed solve!(wnet)
   t_ctrl = @elapsed redirect_stdout(devnull) do
     wg = build_substation("warmup_group")
-    addPowerTransformerControl!(wg; trafo = trafo_ids[1], followers = [trafo_ids[2]], mode = :voltage, target_bus = "Feeder", target_vm_pu = 1.03, deadband_vm_pu = 5e-3)
+    addPowerTransformerControl!(wg; trafo = trafo_ids[1], followers = [trafo_ids[2]], mode = :voltage, target_bus = "Feeder", target_vm_pu = 1.03, deadband_vm_pu = 7e-3)
     wres = run_control!(wg)
     println(wres.status, get_bus_vm_pu(wg, "Feeder"), Sparlectra.find_trafo_branch(wg, trafo_ids[1]).tap_ratio)
     calcNetLosses!(wg)

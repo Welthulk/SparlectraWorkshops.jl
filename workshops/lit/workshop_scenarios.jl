@@ -16,16 +16,12 @@
 
 # # Scenarios and correlated events: outages as data
 #
-# > **Level: Advanced**, builds on the N-1 chapter of the tour.
+# > **Level: Advanced**, after the N-1 chapter of the tour.
 #
-# An N-1 study asks which single outage hurts. Real faults often take more
-# than one element: both circuits on the same towers, every line at a
-# faulted busbar, a whole station. This workshop treats such events as
-# data. Route A writes them into the scenarios block of a Sparlectra Case
-# Format (SCF) file, so the case carries its study. Route B builds them
-# with the generators of the API, the way the example
-# `examples/others/exp_contingency_events.jl` does. Both routes run on the
-# same engine path as N-1 and give the same rows.
+# Real faults often take more than one element: both circuits on the same towers,
+# all lines at a busbar, a whole station. Such events can be written into the
+# scenarios block of a Sparlectra Case Format (SCF) file or built with the API.
+# Both give the same rows as an N-1 run.
 
 #nb # ## Setup
 #nb # This notebook runs in the workshop folder that the installer sets up
@@ -40,20 +36,12 @@
 
 # ## Warm-up and the study cases
 #
-# Julia compiles each function on first use. This cell loads the package
-# and sets up what the chapters share, so any chapter can run on its own
-# after it; a code cell that uses a name from another cell says so in a
-# comment. Its last line, `warmup()`, runs every path the chapters use once
-# on the small shipped `sp_case5`, so nothing stalls mid-workshop; its code
-# is in `workshops/lit/warmup/workshop_scenarios.jl` of the package. How long the
-# warm-up takes depends on the machine.
+# Run this cell first, then any chapter. `warmup()` compiles everything once and
+# takes a while.
 #
-# The study cases are two shipped Sparlectra Case Format (SCF) files:
-# `sp_case14`, a meshed 110 kV level with one double circuit, and
-# `sp_case60`, a 220/110 kV grid with a double ring, a station of two
-# busbar sections joined by a coupler, and a line pair that carries the
-# same name on both legs. Scenarios are a feature of this format: the
-# file carries them, and the result rows use the names written in the file.
+# `sp_case14` is a meshed 110 kV network with one double circuit. `sp_case60` is a
+# 220/110 kV network with a double ring, a station with two coupled busbar
+# sections and a line pair with the same name on both legs.
 
 using Sparlectra
 using Sparlectra.Batch
@@ -82,24 +70,21 @@ warmup()
 
 # ## 1. The N-1 baseline
 #
-# One case per in-service branch. `names = c14.names` makes the rows carry
-# the line names of the file (`Ostheim_Neuwiese_1`), the names the imported
-# network carries as well.
+# One case per branch in service. With `names` the rows have the line names of
+# the file.
 
 ## uses: c14 (warm-up cell)
 n1 = runContingencies!(c14.net, generateN1Branches(c14.net; names=c14.names); names=c14.names)
 println("N-1 on sp_case14: ", length(n1), " branch outages, ", count(r -> r.converged, n1), " converged, ", count(r -> r.error !== nothing && occursin("island", r.error), n1), " cut a bus off")
 @assert length(n1) == 17                                                    #src
-@assert count(r -> r.converged, n1) == 14                                   #src
+@assert count(r -> r.converged, n1) == 17                                   #src
 @assert all(r -> r.kind === :branch && length(r.elements) == 1, n1)         #src
 
 # ## 2. The double circuit: by hand and generated
 #
-# The two lines between Ostheim and Neuwiese hang on the same towers; one
-# fault can take both. Route A writes that event into the file: a scenario
-# with two status operations on the SCF component ids. Route B asks
-# `generateDoubleCircuits` for it. Both run as one outage of two branches
-# and give the same row values.
+# The two lines between Ostheim and Neuwiese are on the same towers. First as a
+# scenario with two status operations on the ids of the file, then with
+# `generateDoubleCircuits`. The values are the same.
 
 ## uses: c14 (warm-up cell)
 ids = sort([id for (id, nm) in c14.index.name_by_id if startswith(nm, "Ostheim_Neuwiese_")])
@@ -119,11 +104,10 @@ end
 
 # ## 3. Generated events from the file and from the configuration
 #
-# A scenarios block can ask for the events instead of listing them: the
-# key `events` names the classes. We write it into a copy of the case file,
-# read it back and run it. The service does the same for a plain N-1 run
-# when `contingency.events.enabled` is set; the class switches are the
-# other `contingency.events.*` keys, here as a `ContingencyEventsConfig`.
+# The key `events` in the scenarios block names classes of events instead of
+# listing them. We write it into a copy of the file, read it back and run it. In
+# a plain N-1 run `contingency.events.enabled` does the same; the other
+# `contingency.events.*` keys select the classes.
 
 ## uses: c14 (warm-up cell); by_hand (2. The double circuit: by hand and generated)
 @isdefined(by_hand) || error("Run the section \"2. The double circuit: by hand and generated\" first: it sets up by_hand.")
@@ -143,24 +127,19 @@ println("events generated from the configuration (double circuits, busbars): ", 
 @assert kinds[:explicit] == 1 && kinds[:double_circuit] == 1 && kinds[:busbar] == 12  #src
 @assert length(from_cfg) == 13                                              #src
 
-# One of the busbar events, `BB Ostheim_110`, cuts off the slack bus of
-# sp_case14. For that event the engine makes another generator the slack
-# and says so in the `auto_slack:` line above (`Gen_110` at
-# `Dallwitz_110`). The other events keep the original slack.
+# The event `BB Ostheim_110` cuts off the slack bus. The engine then makes
+# another generator the slack and says so in the `auto_slack:` line above
+# (`Gen_110` at `Dallwitz_110`).
 #
-# In the Web UI the button **Scenarios** runs this block (it appears for a
-# case file with a scenarios block); the Settings page carries the
-# `contingency.events.*` switches in its N-1 box, which add the events to a
-# **Contingency (N-1)** run.
+# In the Web UI the button **Scenarios** runs this block. The
+# `contingency.events.*` switches are in the N-1 box of the Settings page.
 
 # ## 4. Neubach: the coupler, one section, the whole station
 #
-# Station Neubach on sp_case60 has two 110 kV busbar sections joined by a
-# coupler (a bus link). Opening the coupler alone splits the station into
-# two buses. A busbar fault on one section opens its lines and the
-# coupler; the other section stays. A station fault opens every line at
-# both sections. Loads and units stay in the model; what the event cuts
-# off is reported (`shed_load_mw`, the note in `error`).
+# Three kinds of events at one station. Opening the coupler splits it into two
+# buses. A fault on one section opens its lines and the coupler. A station fault
+# opens all lines at both sections. Loads and units stay in the model; what is
+# cut off is in `shed_load_mw` and in the note in `error`.
 
 ## uses: c60 (warm-up cell)
 neubach = vcat(generateLinkOutages(c60.net; names=c60.names),
@@ -175,10 +154,9 @@ end
 
 # ## 5. A name group across two sections
 #
-# The line pair `Neubach_Waldsee` carries the same name on both legs and
-# starts at the two different sections of Neubach. Its endpoints differ,
-# so `generateDoubleCircuits` does not see it; only the names say it is
-# one corridor. Two legs with the same name get `#<index>` in the output.
+# The two legs of `Neubach_Waldsee` start at different sections, so
+# `generateDoubleCircuits` does not find them. `generateNameGroups` does, by the
+# name. Legs with the same name get `#<index>` in the output.
 
 ## uses: c60 (warm-up cell)
 ng = only(c for c in generateNameGroups(c60.net; names=c60.names) if c.name == "NG Neubach_Waldsee")
@@ -188,9 +166,7 @@ println(ng.name, ": ", join(ng.elements, ", "))
 
 # ## 6. Two generators in one event
 #
-# An event may take several units. The order of the operations does not
-# matter: units leave the working copy in descending position order, so
-# no position shifts under another one.
+# The order of the operations does not matter:
 
 ## uses: c60 (warm-up cell)
 gens = sort([id for (id, k) in c60.index.kind_by_id if k === :generator]; by=id -> c60.index.internal_by_id[id])
@@ -201,18 +177,16 @@ println("  order a then b:   ", round(ab.min_vm_pu; digits=4))
 println("  order b then a:   ", round(ba.min_vm_pu; digits=4))
 @assert ab.min_vm_pu == ba.min_vm_pu && ab.max_branch_loading_pct == ba.max_branch_loading_pct  #src
 
-# `gens[1]` is the slack unit of sp_case60 (`Gen_220` at `Altau_220`), so
-# both scenarios lose the slack. Each run prints one `auto_slack:` line
-# naming the unit that takes over, `Gen_110` at `Birkkamp_110` in both
-# orders.
+# `gens[1]` is `Gen_220` at `Ostfeld_220`, `gens[2]` is `Gen_110` at
+# `Birkkamp_110`. The slack, the external grid at `Altau_220`, stays in service
+# and covers the lost power in both scenarios.
 
 # ## 7. N-2 pairs
 #
-# `generateBranchPairs` lists every pair of closed branches: 2701 on
-# sp_case60. A pair is harmful when it fails, cuts a bus off, overloads a
-# branch or leaves the voltage band. Most harmful pairs contain a single
-# outage that is harmful on its own. The interesting ones are harmful
-# although both singles are harmless.
+# `generateBranchPairs` lists every pair of closed branches, 2701 on sp_case60. A
+# pair is harmful when it fails, cuts a bus off, overloads a branch or leaves the
+# voltage band. Most harmful pairs contain a harmful single outage. We look for
+# the others.
 
 ## uses: c60 (warm-up cell)
 harmful(r) = !r.converged || (r.error !== nothing && occursin("island", r.error)) || !isempty(r.overloads) || !isempty(r.voltage_violations)
@@ -236,21 +210,16 @@ end
 @assert length(emergent) == 133                                             #src
 @assert count(p -> Set(p.elements) in circuits, emergent) == 0              #src
 
-# None of the six double circuits is among them: the ring carries each
-# corridor twice, and losing both legs moves the flow to the other half of
-# the ring. The 133 are mostly voltage events: two lines whose outages
-# each lower the same buses a little, together below 0.9 pu. That is why a
-# rule that keeps only pairs with a single near a limit misses some of
-# them; the full list is the safe choice on a network of this size. No
-# selection rule ships, so no pair is dropped; a pair known to be critical
-# can also be passed as a `ContingencyCase` of kind `:pair` of its own and
-# is then solved in every run without the full list.
+# None of the six double circuits is among them, the other half of the ring takes
+# the flow. The 133 are mostly voltage cases: each line alone lowers the same
+# buses a little, both together bring them below 0.9 pu. A known critical pair
+# can be passed on its own as a `ContingencyCase` of kind `:pair`.
 
 # ## 8. Reading the results
 #
-# Every row says what it is (`kind`) and what was out (`elements`, by the
-# names of the file). The report counts the cases per kind; the CSV writes
-# both columns after the name, the elements joined by `|`.
+# Each row has a `kind` and the `elements` that were out. The report counts the
+# cases per kind, the CSV has both columns after the name, the elements joined by
+# `|`.
 
 ## uses: c60 (warm-up cell); neubach (4. Neubach: the coupler, one section, the whole station); workdir (3. Generated events from the file and from the configuration)
 @isdefined(neubach) || error("Run the section \"4. Neubach: the coupler, one section, the whole station\" first: it sets up neubach.")
@@ -263,22 +232,17 @@ println(first(readlines(csv)))
 @assert report.n_by_kind == [:branch => 74, :link => 1, :busbar => 2, :substation => 1]  #src
 @assert startswith(first(readlines(csv)), "name,kind,elements,")            #src
 
-# The Web UI shows the same: a `kind` column, the elements and the
-# overloaded branches in the line below each row, and the count of events
-# in the run summary.
+# The Web UI shows the same columns, with the overloaded branches below each row.
 
 # ## 9. SCF only
 #
-# Scenarios and events belong to the Sparlectra Case Format. A MATPOWER,
-# CGMES or PowSyBl case runs a plain N-1 (the service says so in
-# `run.log`), and converting an SCF case to one of these formats does not
-# carry the scenarios block.
+# Scenarios only exist in the Sparlectra Case Format. A MATPOWER, CGMES or
+# PowSyBl case runs a plain N-1, and a conversion to one of these formats loses
+# the scenarios block.
 #
 # ## Where to go from here
 #
-# - [N-1 Contingency Analysis](https://welthulk.github.io/Sparlectra.jl/contingency/): correlated events, N-2
-#   pairs, screening and the display names.
-# - [Sparlectra Case Format](https://welthulk.github.io/Sparlectra.jl/scf/): the scenarios block with `kind`
-#   and `events`.
-# - The example `examples/others/exp_contingency_events.jl` runs the same
-#   steps as a script.
+# - [N-1 Contingency Analysis](https://welthulk.github.io/Sparlectra.jl/contingency/)
+# - [Sparlectra Case Format](https://welthulk.github.io/Sparlectra.jl/scf/): the
+#   scenarios block
+# - `examples/others/exp_contingency_events.jl`: the same steps as a script

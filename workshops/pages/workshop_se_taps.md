@@ -8,49 +8,15 @@ EditURL = "../lit/workshop_se_taps.jl"
 > [basics notebook](https://welthulk.github.io/Sparlectra.jl/generated/workshop_state_estimation/)
 > and [bad data and parameter estimation](https://welthulk.github.io/Sparlectra.jl/generated/workshop_se_diagnostics/).
 
-The first two chapters treated the network model as given and asked what
-the measurements say about the STATE. This one asks the harder question:
-what if the model itself is wrong? A transformer that is three steps away
-from where the database thinks it is, a breaker whose status never got
-updated, a station behind a transformer that nobody measures. Each of
-those shows up as a large $J$, and each needs a different answer.
-
-Everything below runs on ONE study network. Each section adds a
-capability to the same case, so the numbers stay comparable: you can see
-$J$, the degrees of freedom, and the error against the truth move as the
-measurement set and the released parameters change. The chapter closes
-with the decision tree that ties the sections together: **$J$ is too
-large, what now?**
-
-What you will see, in order:
-
-1. why $J$ alone means nothing without its degrees of freedom
-2. what each added measurement actually buys
-3. estimating an on-load tap changer, a phase shifter, and both at once
-4. the tap that CANNOT be estimated, and why the estimator freezes it
-5. what current magnitudes can and cannot do
-6. PMU phasors and the reference offset the estimator solves for
-7. the topology advisory: when the model, not the data, is wrong
-8. island-wise estimation with one reference per island
-9. $J$ versus $J_\mathrm{active}$ when rows are suppressed
+Here the network model itself is wrong: a tap at another step, a breaker with
+an old status. This also ends in a large $J$, but needs a different fix than a
+bad measurement. The table at the end lists what to do.
 
 ## Warm-up and shared helpers
 
-Julia compiles each function on first use. This cell loads the packages
-and defines the two helpers of the notebook, the study-network builder
-and the truth-and-measurements generator; after this cell and the
-study-network cell below any example can run on its own. A code cell
-that uses a name from another cell says so in a comment. `Random`
-(standard library) seeds the synthetic measurement noise, and `Printf`
-formats the comparison tables. Its last line, `warmup()`, runs every
-path the notebook exercises once (the power flow and the estimator on a
-tiny throwaway network, then, on the study network, the tap estimation
-in all three modes, current and PMU measurements, the observability
-check, the topology precheck, island-wise estimation and the robust
-replacement mode), so the real study runs at full speed; its code is in
-`workshops/lit/warmup/workshop_se_taps.jl` of the package. How long the
-warm-up takes depends on the machine; every later cell then runs without compile
-pauses.
+Run this cell and the next one first, then any example. `build_net` builds the
+network, `truth_measurements` solves it and returns noisy measurements.
+`warmup()` compiles everything once and takes a while.
 
 ````@example workshop_se_taps
 using Sparlectra
@@ -113,10 +79,8 @@ warmup()
 
 ## The study network
 
-A substation fed at 110 kV, feeding a 20 kV bus bar, with a second path
-that closes the loop. The loop matters: **a transformer tap is only
-observable inside a loop or with a voltage measurement behind it**, and
-this chapter is largely about that sentence.
+A 20 kV bus bar fed from 110 kV over two paths that form a loop. A tap can
+only be estimated inside a loop or with a voltage measurement behind it.
 
 ```text
   H1 ============== H2         110 kV (coupler line)
@@ -127,27 +91,14 @@ this chapter is largely about that sentence.
                             (radial, unmeasured behind)
 ```
 
-* **T1** carries both changers on one winding: a ratio tap (0.625 % per
-  step, band ±16) and a phase tap (1.25° per step, band ±20). The
-  estimator gives each changer its own state, the step it stands at.
-* **T2** is a plain transformer. It closes the loop that makes T1's tap
-  observable.
-* **T3** feeds a radial station, and later on nothing will measure the
-  voltage behind it. That is the case the estimator refuses to guess.
+* **T1** has a ratio tap (0.625 % per step, ±16) and a phase tap (1.25° per
+  step, ±20). Each gets its own state, the step.
+* **T2** has no tap and closes the loop.
+* **T3** feeds a radial station.
 
-`applyTapNameplate!` is the one path that declares tap-changer data:
-step size, position band, and the position the changer currently stands
-at. Importers use the same function, so a hand-built network and an
-imported one behave identically.
-
-`build_net` is defined in the warm-up cell at the top.
-
-The truth is a solved power flow the estimator never sees; the
-measurement set is derived from it with seeded Gaussian noise of exactly
-the declared standard deviations. `ratio_step` and `phase_step` put the
-changers of the TRUE network where the estimator will have to find them.
-
-`truth_measurements` is defined in the warm-up cell at the top.
+`applyTapNameplate!` sets step size, range and present position; the importers
+use it too. The measurements come from a solved power flow with seeded noise.
+`ratio_step` and `phase_step` set the taps of the true network.
 
 ````@example workshop_se_taps
 # uses: truth_measurements (warm-up cell)
@@ -158,14 +109,10 @@ println("study network: ", length(truth.nodeVec), " buses, ", length(truth.branc
 
 ## A number that proves nothing: J at zero degrees of freedom
 
-**Example 1.** The state of an $n$-bus network has $2n-1$ unknowns: one
-magnitude per bus, and one angle per bus except the reference. Five buses
-means nine states. Feed the estimator exactly nine measurements and it
-will reproduce them exactly, because it CAN: nine equations, nine
-unknowns, no room left for a residual.
-
-The values below are deliberately biased (every voltage is 0.004 pu too
-high, every injection 0.9 MW off). Watch $J$ anyway.
+**Example 1.** Five buses have $2n-1 = 9$ states. With exactly nine
+measurements the estimator can match all of them and no residual is left. The
+values are wrong on purpose: every voltage 0.004 pu too high, every injection
+0.9 MW off.
 
 ````@example workshop_se_taps
 # uses: build_net (warm-up cell); truth (The study network)
@@ -188,12 +135,8 @@ end
 @printf("SE quality: J = %.6f, dof = %d\n", res_min.objectiveJ, res_min.dof)
 ````
 
-$J = 0$ with garbage input. This is the single most misread number in
-state estimation: **$J$ measures the CONTRADICTION between measurements,
-and without redundancy there is nothing to contradict.** A set with
-`dof = 0` always fits perfectly, no matter how wrong it is.
-
-Adding the reactive injections gives the estimator something to compare:
+So $J = 0$ with wrong input. $J$ measures how much the measurements contradict
+each other, and at `dof = 0` they cannot. Add the reactive injections:
 
 ````@example workshop_se_taps
 # uses: build_net (warm-up cell); minimal, names (Example 1); truth (The study network, Example 1)
@@ -213,17 +156,14 @@ end
 @printf("SE quality: J = %.3f, dof = %d, J/dof = %.3f\n", res_red.objectiveJ, res_red.dof, res_red.objectiveJ / res_red.dof)
 ````
 
-Reading aid: only now is $J$ a statement about the data. The rule of
-thumb $J/\mathrm{dof} \approx 1$ needs a denominator, and the denominator
-is redundancy you have to pay for with measurements.
+Now $J$ says something about the data. The rule $J/\mathrm{dof} \approx 1$
+needs redundancy.
 
 ## What each measurement buys
 
-**Example 2.** Starting from the exactly determined core, one row is
-added at a time. Two columns matter: `J/dof`, the statistical health, and
-the last one, the largest deviation of the estimated voltage magnitude
-from the truth (a number only this notebook can compute, because only
-here the truth is known).
+**Example 2.** Start with all voltages and active injections (ten rows, one
+degree of freedom) and add one row at a time. The last column is the largest
+voltage error against the truth.
 
 ````@example workshop_se_taps
 # uses: build_net (warm-up cell); full_set, vm_true (The study network)
@@ -246,20 +186,14 @@ for step in 0:6
 end
 ````
 
-Reading aid: the accuracy jump comes with the THIRD reactive injection,
-where the error against the truth drops by an order of magnitude. After
-that the additional rows buy statistics, not accuracy. Note also how
-wildly `J/dof` swings while `dof` is small: with three degrees of freedom
-a factor of two is normal, which is why the band test uses the chi-square
-distribution instead of comparing against 1.
+The error drops by an order of magnitude with the third reactive injection.
+More rows after that improve the statistics only. `J/dof` jumps around while
+`dof` is small; that is why the band test uses the chi-square distribution.
 
 ## Example 3: the on-load tap changer
 
-Now the model is wrong on purpose. In the true network T1's ratio changer
-stands four steps up; the estimator's model believes it is at neutral.
-Nothing else changes.
-
-First, what that costs if the tap is NOT released:
+In the true network the ratio tap of T1 is four steps up, the model has it at
+neutral. First without releasing the tap:
 
 ````@example workshop_se_taps
 # uses: build_net, truth_measurements (warm-up cell)
@@ -272,16 +206,12 @@ end
         res_blind.objectiveJ, res_blind.dof, res_blind.jWithin3Sigma)
 ````
 
-A four-step error on one transformer inflates $J$ by a factor of about
-fifty against the run with the tap released below.
-The band test fires, the residuals point everywhere at once, and no
-amount of bad-data elimination will help: **the data is fine, the model
-is wrong.**
+Here $J$ is about fifty times larger than with the released tap below. The
+residuals are large everywhere and removing measurements does not help,
+because the data is fine and the model is wrong.
 
-`setTapEstimation!` releases the tap changer as an additional state: the
-step it stands at, counted from its neutral position. Mode `:ratio`
-releases the ratio changer only. `tapEstimates` holds one row per
-released changer:
+`setTapEstimation!` makes the tap position a state, counted in steps from
+neutral. `tapEstimates` has one row per released tap changer:
 
 ````@example workshop_se_taps
 # uses: build_net (warm-up cell); meas_oltc (Example 3)
@@ -306,35 +236,18 @@ println("T1 ratio tap, position [steps, 0 = neutral]:")
 @printf("SE quality: J = %.2f, dof = %d\n", res_oltc.objectiveJ, res_oltc.dof)
 ````
 
-The `runse!` info line above the result reports what the fixation cost:
-the free estimate fits marginally better than the grid position (it has
-one more degree of freedom to spend), and snapping to the mechanical step
-gives that degree of freedom back. The line puts the change of $J$ next to
-the 95 % quantile of $\chi^2(k)$, with $k$ the step states removed. A
-change far above it would be the signal that the data does NOT agree with
-any real tap position.
+The estimate is 4.03 steps and gets fixed to +4, since a tap changer has no
+position in between. `sigma_s` is the standard deviation in steps,
+`round_distance_sigma` the distance to the fixed step in units of it (0.31
+here). Well below 1 fits; with a `sigma_s` of half a step or more the data
+cannot tell 4 from 5. The info line of `runse!` shows how much $J$ rises by
+the fixing, next to the 95 % quantile of $\chi^2(k)$ for $k$ fixed steps.
 
-Reading aid: the estimator finds 4.03 steps and FIXES that to the nearest
-mechanical position, +4. The fixation is the point. A tap changer is a
-discrete device; an estimate of "4.03 steps" is not a physical answer,
-and reporting it as one would invite an operator to chase a position that
-does not exist. The continuous value stays visible next to it. Its
-uncertainty is `sigma_s`, the standard deviation of the step from the
-covariance of the estimate. The row field `round_distance_sigma` is the
-distance from the estimate to that step in units of `sigma_s` (0.31
-above). A value well below 1 means the data agrees with position 4. A
-`sigma_s` of half a step or more means the data cannot tell 4 from 5.
-The model itself stays at step 0:
-`update_taps` (default `false`, set explicitly above) decides whether the
-fixed step is written back to the branch.
+The model stays at step 0, `update_taps = true` would write the step back.
 
-The main switch of the tap estimation is
-`state_estimation.tap_estimation.enabled` (the Web UI box "estimate
-taps"). Off, no changer becomes a state, even a released one: it keeps
-its transferred step, and its row says `status = not_estimated`,
-`reason = disabled`. The same block holds `exclude` (transformers that
-never become states), `include_machine_transformers`, `fallback` and
-`impedance_correction`. See
+`state_estimation.tap_estimation.enabled` switches tap estimation as a whole.
+Off, a released tap keeps its step and the row says
+`status = not_estimated`, `reason = disabled`. The other keys are in
 [State Estimation](https://welthulk.github.io/Sparlectra.jl/state_estimation/).
 
 ````@example workshop_se_taps
@@ -351,14 +264,11 @@ est_off = only(res_off.tapEstimates)
 
 ## Example 4: the phase shifter
 
-The same transformer, the same procedure, the other changer. In the true
-network the phase tap stands three steps out; the model believes neutral.
-Mode `:pst` releases the phase changer. T1's phase changer is declared in
-degrees (1.25° per step), so its row says `linear`: each step adds the
-same angle. A phase changer declared as an additional voltage per step
-also has a direction alpha. That comes from the nameplate or the import
-and is never estimated; `setTapEstimation!` accepts `alpha_deg` only as a
-check against it.
+Same transformer, now the phase tap: three steps in the true network, neutral
+in the model. Mode `:pst` releases it. It is given in degrees per step, so the
+row says `linear`. A changer with an additional voltage per step also has a
+direction alpha. That is never estimated; `alpha_deg` of `setTapEstimation!`
+only checks it.
 
 ````@example workshop_se_taps
 # uses: build_net, truth_measurements (warm-up cell)
@@ -379,15 +289,8 @@ est_pst = only(res_pst.tapEstimates)
 
 ## Example 5: both changers at once
 
-A transformer that regulates voltage AND angle carries two changers on
-one winding. Mode `:both` releases both, one step state each. The ratio
-changer scales the magnitude of the branch ratio, the phase changer adds
-its angle; the estimator evaluates the branch ratio from both steps
-together, so each row reports its own step.
-
-The true network now has the ratio changer two steps DOWN and the phase
-changer two steps up, an ambiguous-looking combination the estimator has
-to separate:
+Mode `:both` releases both taps with one state each. In the true network the
+ratio tap is two steps down and the phase tap two steps up:
 
 ````@example workshop_se_taps
 # uses: build_net, truth_measurements (warm-up cell)
@@ -407,22 +310,15 @@ end
 @printf("SE quality: J = %.2f, dof = %d\n", res_both.objectiveJ, res_both.dof)
 ````
 
-Reading aid: both positions come back within 0.1 steps of the truth. They
-are separable because they act differently: the ratio changer moves the
-voltage magnitude across the transformer, the phase changer moves the
-active flow through the loop. Without a loop, as on a radial transformer,
-the flows no longer pin the tap, which is the subject of the next example.
+Both come back within 0.1 steps. The ratio tap moves the voltage across the
+transformer, the phase tap the active flow in the loop, so they can be told
+apart.
 
 ## Example 6: the tap that cannot be estimated
 
-T3 feeds a radial station. Its tap changes the voltage behind it, and
-nothing else. If no measurement sits behind that transformer, the tap and
-the unknown downstream voltage are the SAME unknown: any tap position can
-be compensated by a voltage, and the estimator would happily return one
-of infinitely many solutions.
-
-Here the true T3 stands three steps up, and the voltage measurement at L3
-is removed from the set (the station has no voltage transducer):
+T3 is radial, its tap only changes the voltage behind it. Without a voltage
+measurement there, tap and voltage are one unknown. The true T3 is three steps
+up and the measurement at L3 is removed:
 
 ````@example workshop_se_taps
 # uses: build_net (warm-up cell)
@@ -453,30 +349,18 @@ println("T3 ratio tap (radial, no voltage measurement at L3), position [steps, 0
 println("notice: ", est_bridge.notice)
 ````
 
-Reading aid: the estimator does NOT return 3, and it does not return a
-random number either. It FREEZES the released tap at its declared
-position and says why: the row carries status `not_estimated` with the
-reason `radial_no_voltage_pin` and the notice printed above, and `runse!` logs
-that a regulator was frozen. $J$ stays healthy, because nothing in the
-data contradicts the model: the missing measurement is exactly the
-information that would have exposed the error.
+The estimator does not find the 3. It keeps the declared step and says so:
+status `not_estimated`, reason `radial_no_voltage_pin`. $J$ stays fine,
+because nothing in the data contradicts the model.
 
-This is the most important slide of the chapter. **A released tap that
-comes back at its declared position is not a confirmation.** Check
-whether it was estimated at all, and whether the loop or the voltage
-measurement that makes it observable actually exists.
+So check the status before you trust a tap that comes back at its old
+position.
 
 ## Example 7: what current magnitudes can and cannot do
 
-A current magnitude is the cheapest measurement in the substation and the
-most common one in older telemetry. It also carries no direction and
-linearizes badly near zero. Sparlectra treats it as an AUXILIARY
-measurement, and the observability check says so outright: it evaluates
-the system WITHOUT current magnitudes, because a system that is
-observable only through them is not observable in the sense the estimator
-needs.
-
-First, what they add to a complete set:
+Current magnitudes are common in older telemetry. They have no direction and
+linearize badly near zero, so Sparlectra treats them as extra rows and leaves
+them out of the observability check. First, added to a complete set:
 
 ````@example workshop_se_taps
 # uses: build_net, truth_measurements (warm-up cell); full_set (The study network)
@@ -492,12 +376,8 @@ println("  set                measurements   J/dof")
 @printf("largest change of the estimated |V| between the two runs: %.1e pu\n", dvm)
 ````
 
-Ten extra rows, and the state barely moves. Where the power flows are
-already measured, currents are redundancy, not information.
-
-Now take the flow measurements off one line and see what is left. The
-sparse set has no P/Q on the 20 kV tie; the second set adds the current
-magnitudes of all five branches, the two of the tie included:
+Ten more rows, and the state hardly moves. Now without P and Q on the 20 kV
+tie; the second set has the currents of all five branches:
 
 ````@example workshop_se_taps
 # uses: build_net (warm-up cell); full_set, vm_true (The study network); with_currents (Example 7)
@@ -529,28 +409,18 @@ println("  set                    measurements   observability   dof   max |V_es
 @printf("  with all currents      %12d   %-13s   %3d   %.2e\n", length(sparse_curr), obs_sc.quality, res_sc.dof, err_sc)
 ````
 
-Reading aid, and this is the "for and against" in two numbers: the
-currents do NOT change the observability verdict (they are excluded from
-it by construction), but they nearly halve the error against the truth.
-That is the honest case for cheap current telemetry: it improves an
-estimate that already stands on its own, and it cannot carry one that
-does not.
+The observability is the same in both, but the currents nearly halve the
+error. They improve an estimate, they cannot carry one.
 
-The missing direction is what a PMU adds. `addCurrentPhasorMeasurement!`
-contributes the magnitude AND the angle of a branch current, and the
-angle turns an amount into a flow with a sign.
+With `addCurrentPhasorMeasurement!` a PMU adds the angle of the current, and
+with it the direction.
 
 ## Example 8: PMU phasors and the reference offset
 
-A PMU reports voltage angles against ITS time base, and that base is not
-the estimator's slack reference. The difference is a constant offset over
-all PMU channels. Subtracting a guess would bias every angle; ignoring it
-would corrupt the state. Sparlectra solves for it: with `pmu_ref_offset:
-auto` (the default) the offset becomes an extra state whenever voltage
-angles are present.
-
-The set below carries PMU angles at H2 and L1, deliberately shifted by
-4 degrees against the slack reference:
+A PMU measures angles against its own time base. The difference to the slack
+is one offset for all PMU angles. With `pmu_ref_offset: auto` (the default) it
+becomes a state as soon as voltage angles are present. Here the angles at H2
+and L1 are shifted by 4 degrees:
 
 ````@example workshop_se_taps
 # uses: build_net, truth_measurements (warm-up cell)
@@ -566,17 +436,14 @@ println("reference offset of the PMU angles at H2 and L1 [deg]:")
 @printf("SE quality: J = %.2f, dof = %d (%d measurements)\n", res_pmu.objectiveJ, res_pmu.dof, length(pmu_set))
 ````
 
-Reading aid: the offset comes back as 4.0°, and the state is unaffected
-by it. The cost is one degree of freedom, which is the cheapest possible
-price for not having to trust a time synchronisation you cannot verify.
+The offset is found and the state is not affected. It costs one degree of
+freedom.
 
 ## Example 9: when the model, not the data, is wrong
 
-A breaker was opened in the field and the status never reached the model.
-The estimator now believes in a line that carries nothing. The bay's
-transducers report what they see, about zero, on all four rows. The model
-carries its own power flow, solved on the wrong topology, as an EMS model
-does.
+A breaker is open in the field but closed in the model. The four flow
+measurements of the tie read about zero. The model has its own power flow,
+solved with the wrong topology.
 
 ````@example workshop_se_taps
 # uses: build_net (warm-up cell)
@@ -626,25 +493,19 @@ end
         res_fixed.objectiveJ, res_fixed.dof, res_fixed.jWithin3Sigma)
 ````
 
-Reading aid: the pre-check names the element and the evidence BEFORE the
-estimation runs: the tie L1-L2 is closed in the model, its power flow
-expects about 5.7 MW on it, and all four rows read near zero.
-`runse!` runs the same pre-check and repeats the finding as a warning
-above its result. Without the model's power flow (a flat start) the
-check expects no flow anywhere and gives no verdict. The estimation
-still runs. That is deliberate: the
-findings are advisory, and **Sparlectra never switches an element by
-itself.** A topology error looks like bad data in the residuals, so a
-sequential elimination would happily throw away four healthy
-measurements, one after another, and never fix the cause. The correction
-belongs to the operator, and the evidence is there to support it.
+The pre-check names the tie before the estimation: the model expects about
+5.7 MW, all four rows read near zero. `runse!` repeats this as a warning.
+Without a power flow in the model (flat start) the check has nothing to
+compare.
+
+Sparlectra reports and does not switch anything. A topology error looks like
+bad data, and an elimination would remove four good measurements without
+fixing the cause.
 
 ## Example 10: island-wise estimation
 
-Open the coupler and the tie, and the substation becomes two networks
-with one feed each. There is no such thing as a common angle reference
-across them: the estimator partitions the measurement set by AC island
-and gives each island its own reference.
+With coupler and tie open there are two networks. Each is estimated with its
+own rows and its own angle reference.
 
 ````@example workshop_se_taps
 # uses: build_net (warm-up cell)
@@ -684,15 +545,12 @@ end
 @printf("  %6s  %5d  %-9s  %7.3f  %3d\n", "total", sum(isl.n_bus for isl in res_iso.islands), "", res_iso.objectiveJ, res_iso.dof)
 ````
 
-Reading aid: the totals are sums over the islands, and each island
-carries its own verdict. That matters when one island is well measured
-and the other is not: a single global $J$ would average the two and hide
-the weak one.
+The totals are sums over the islands. Look at the single rows: a badly
+measured island can hide in the total.
 
 ## Example 11: J and J_active
 
-The last number of the chapter. One flow measurement is off by 25 MW, far
-outside anything noise explains.
+One flow measurement is off by 25 MW.
 
 ````@example workshop_se_taps
 # uses: build_net (warm-up cell); full_set (The study network)
@@ -710,9 +568,8 @@ end
         bad_set[k].value - full_set[k].value, res_bad.objectiveJ, res_bad.dof, res_bad.jWithin3Sigma)
 ````
 
-In replacement mode the estimator keeps the row in the set but pins it to
-a large sigma during the solve, the way an EMS suppression list does. The
-statistics stay on the ORIGINAL sigma, so the alarm does not go away:
+In replacement mode the row stays in the set but gets a large sigma during the
+solve. The statistics keep the original sigma:
 
 ````@example workshop_se_taps
 # uses: build_net (warm-up cell); bad_set (Example 11)
@@ -722,57 +579,40 @@ res_repl = with_state_estimation_config(robust_mode = :replacement, k_suppress =
 end
 act = res_repl.activeObjective
 println("replacement mode:")
-@printf("  J over all rows, original sigma (honest):   %8.2f, dof = %d\n", res_repl.objectiveJ, res_repl.dof)
+@printf("  J over all rows, original sigma:            %8.2f, dof = %d\n", res_repl.objectiveJ, res_repl.dof)
 @printf("  J_active over the rows the solve trusted:   %8.2f, dof = %d\n", act.j, act.dof)
 @printf("  rows suppressed:                            %5d\n", act.suppressed)
 ````
 
-Note the warning above both runs: the topology pre-check flags a KCL
-violation at H1, because a 25 MW error on one branch flow does not
-balance against the injections either. A gross measurement error and a
-wrong breaker status look similar from the outside, which is precisely
-why the pre-check reports and never switches.
+The pre-check also warns of a KCL violation at H1, because the wrong flow does
+not fit the injections. From outside a gross error and a wrong breaker status
+look alike.
 
-The three `down-weighting` info lines come from the replacement mode
-itself. It runs up to three rounds; each round takes the residuals of
-the current state and picks anew every row at or above `k_suppress`. On
-the plain WLS state, bent by the bad row, six rows pass that limit; in
-the second round three, in the third one row (`rows suppressed` 1).
+The three `down-weighting` lines are the rounds of the replacement mode. Each
+round picks the rows at or above `k_suppress` again: six, three, then one.
 
-Reading aid: two numbers, two jobs. $J$ answers "is my data healthy?"
-and must stay loud, because a suppressed row is still a broken
-transducer somebody has to fix. $J_\mathrm{active}$ answers "how well
-does the state fit what I actually trusted?" and is the number to judge
-the ESTIMATE by. Reporting only the second one would turn a suppression
-list into a way of making alarms disappear, which is exactly how EMS
-suppression lists go bad in practice.
+The full $J$ still shows the broken transducer. $J_\mathrm{active}$ shows how well the
+state fits the rows that were used. Look at both.
 
 ## J is too large. What now?
 
-The sections above are the four branches of one decision:
-
 | Symptom | Likely cause | What to do |
 |---|---|---|
-| A few rows carry large normalized residuals, the rest are clean | **Measurement error** | Bad-data localization and elimination, see the [diagnostics chapter](https://welthulk.github.io/Sparlectra.jl/generated/workshop_se_diagnostics/) |
-| Residuals are large across a whole area, elimination removes healthy rows without curing $J$ | **Model error**: a tap or a shunt | Release the parameter (`setTapEstimation!`, `setShuntEstimation!`) and check whether $J$ drops |
-| Flow rows near zero on an element the model believes is in service, or flow on one it believes is open | **Topology error** | Read `validate_topology`, correct the status, never let the estimator switch it |
-| $J$ is small or zero and everything looks perfect | **Too few measurements** | Check `dof`: at zero there is nothing to check, and a released tap may have been frozen |
+| A few rows with large normalized residuals, the rest clean | **Measurement error** | Find and remove them, see the [diagnostics chapter](https://welthulk.github.io/Sparlectra.jl/generated/workshop_se_diagnostics/) |
+| Large residuals in a whole area, removing rows does not help | **Model error**: a tap or a shunt | Release it (`setTapEstimation!`, `setShuntEstimation!`) and see whether $J$ drops |
+| Flow near zero on an element that is in service in the model, or flow on an open one | **Topology error** | Read `validate_topology` and correct the status |
+| $J$ is small or zero and everything looks perfect | **Too few measurements** | Check `dof` and whether a released tap was estimated at all |
 
-The order matters. Topology first (it corrupts everything downstream),
-then model parameters, then individual measurements. Eliminating rows
-before checking the model is the most common way to arrive at a
-beautifully converged estimate of a network that does not exist.
+Check in this order: topology, model parameters, single measurements.
 
 ## Where to go next
 
-- Every knob used here, with its defaults and its interactions:
-  [State-Estimation Configuration](https://welthulk.github.io/Sparlectra.jl/state_estimation_configuration/).
-- The measurement model itself: which types exist, what they mean, and
-  how sets travel as CSV files:
-  [State Estimation](https://welthulk.github.io/Sparlectra.jl/state_estimation/).
-- Bad-data localization, robust estimation and shunt estimation in
-  depth: the [diagnostics notebook](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_se_diagnostics.ipynb).
-- New to the estimator? The
-  [basics notebook](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_state_estimation.ipynb)
-  walks from network build to estimated state.
+- [State-Estimation Configuration](https://welthulk.github.io/Sparlectra.jl/state_estimation_configuration/):
+  all keys with their defaults.
+- [State Estimation](https://welthulk.github.io/Sparlectra.jl/state_estimation/):
+  measurement types and the CSV format.
+- [Diagnostics notebook](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_se_diagnostics.ipynb):
+  bad data, robust estimation, shunts.
+- [Basics notebook](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_state_estimation.ipynb):
+  from the network to the first estimate.
 

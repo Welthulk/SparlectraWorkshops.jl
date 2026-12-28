@@ -30,8 +30,8 @@ function demo_case_tour(; case_name::String = "sp_case14")
   # 2) N-1 contingencies over every in-service branch
   n1net = Sparlectra.import_case(path, Sparlectra.SparlectraConfig(Dict())).net
   n1 = runContingencies!(n1net, generateN1Branches(n1net))
-  islanded = count(r -> !r.converged, n1)
-  @printf("N-1             : %d cases, %d converged, %d islanded/failed\n", length(n1), count(r -> r.converged, n1), islanded)
+  @printf("N-1             : %d cases, %d converged, %d with lost load (%.1f MW at most)\n", length(n1), count(r -> r.converged, n1),
+    count(r -> r.shed_load_mw > 0.0, n1), maximum(r -> r.shed_load_mw, n1))
 
   # 3) the file's own explicit scenarios (the demo cases ship a scenarios
   # block; the same list drives the Web UI's "case file scenarios" source)

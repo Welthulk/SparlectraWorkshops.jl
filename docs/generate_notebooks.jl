@@ -64,7 +64,7 @@ function check_outputs(mdpath::AbstractString, nbpath::AbstractString)
   sources = [join(cell.source) for cell in nb.cells if cell.cell_type == "code"]
   @assert any(occursin("Base.find_package(\"Sparlectra\")", s) for s in sources) "setup cell missing from $(nbpath)"
   @assert !any(occursin(r"Pkg\.(add|develop|activate)\(", s) for s in sources) "a code cell of $(nbpath) installs packages; the workshop installer does that"
-  @assert !occursin("find_package", read(mdpath, String)) "setup cell leaked into $(mdpath)"
+  @assert !occursin("find_package(\"Sparlectra\")", read(mdpath, String)) "setup cell leaked into $(mdpath)"
   return nothing
 end
 

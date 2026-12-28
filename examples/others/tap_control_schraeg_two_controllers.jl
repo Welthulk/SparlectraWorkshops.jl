@@ -36,7 +36,7 @@ function build_net()
   end
 
   addProsumer!(net = net, busName = "Slack", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.02, va_deg = 0.0, referencePri = "Slack")
-  addProsumer!(net = net, busName = "Load", type = "ENERGYCONSUMER", p = -70.0, q = -20.0)
+  addProsumer!(net = net, busName = "Load", type = "ENERGYCONSUMER", p = 70.0, q = 20.0)
 
   # The Schrägregler unit: one transformer carrying BOTH a ratio tap and a
   # phase tap. A parallel line gives the phase tap a loop to shift flow into.
@@ -77,7 +77,7 @@ function main()
   @printf("  P(Slack -> Mid) = %.2f MW (through the Schrägregler unit)\n\n", p0)
 
   # Controller 1 — OLTC channel: hold the Load-bus voltage via the ratio tap.
-  vm_target = 1.03
+  vm_target = 0.98
   addTapController!(net;
     trafo = "T_SCHRAEG",
     mode = :voltage,
@@ -93,7 +93,7 @@ function main()
   # Discrete-step sizing rule: one 0.5° phase step moves roughly 2.5 MW here,
   # so the deadband must cover at least half a step's effect — otherwise the
   # discrete controller hunts around the target without ever converging.
-  p_target = round(p0) + 8.0
+  p_target = round(p0) - 8.0
   addTapController!(net;
     trafo = "T_SCHRAEG",
     mode = :branch_active_power,
