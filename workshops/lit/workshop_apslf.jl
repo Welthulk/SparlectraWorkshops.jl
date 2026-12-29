@@ -89,8 +89,8 @@ clamped(net) = sort!(collect(keys(net.qLimitEvents)))
 
 ## two configurations, identical except for the solver (Part 1 explains them)
 quiet = OutputConfig(logfile_results=:off, console_summary=false, startup_latency_hint=false)
-cfg_nr = SparlectraConfig(powerflow=PowerFlowConfig(solver=:rectangular, rescue=false), output=quiet)
-cfg_apslf = SparlectraConfig(powerflow=PowerFlowConfig(solver=:apslf), output=quiet)
+cfg_nr = SparlectraConfig(powerflow=PowerFlowConfig(tol=1e-8, solver=:rectangular, rescue=false), output=quiet)
+cfg_apslf = SparlectraConfig(powerflow=PowerFlowConfig(tol=1e-8, solver=:apslf), output=quiet)
 
 ## compile every path the chapters use once; the warm-up code is in
 ## workshops/lit/warmup/workshop_apslf.jl of SparlectraWorkshops
@@ -102,7 +102,7 @@ warmup()
 #
 # The network is the 7-bus ring of the basic tour, without controllers.
 # `cfg_nr` selects the rectangular Newton solver, `cfg_apslf` the series;
-# everything else is the same.
+# everything else is the same, with a tolerance of 1e-8 pu for both.
 
 ## uses: build_ring7, cfg_apslf, cfg_nr (warm-up cell)
 println("AnalyticLoadFlow package version (installed): ", pkgversion(Sparlectra.AnalyticLoadFlow))
@@ -150,7 +150,7 @@ println("ring7, solver effort and result:")
 ## uses: build_ring7, quiet (warm-up cell)
 order_table = Tuple{Int,Float64,Bool}[]
 for order in (4, 6, 8, 12, 16, 24, 40)
-    cfg = SparlectraConfig(powerflow=PowerFlowConfig(solver=:apslf, apslf=Sparlectra.ApslfConfig(order=order)), output=quiet)
+    cfg = SparlectraConfig(powerflow=PowerFlowConfig(tol=1e-8, solver=:apslf, apslf=Sparlectra.ApslfConfig(order=order)), output=quiet)
     r = run_sparlectra(net=build_ring7("ring7 order $(order)"), config=cfg)
     push!(order_table, (order, r.final_mismatch, r.final_converged))
 end
@@ -202,7 +202,7 @@ end
 ## uses: quiet, scaled_ring7 (warm-up cell); margin_table (Part 2: the convergence radius as a loadability margin)
 @isdefined(margin_table) || error("Run the section \"Part 2: the convergence radius as a loadability margin\" first: it sets up margin_table.")
 lambda_yel = margin_table[end-1].lambda
-cfg_order40 = SparlectraConfig(powerflow=PowerFlowConfig(solver=:apslf, apslf=Sparlectra.ApslfConfig(order=40)), output=quiet)
+cfg_order40 = SparlectraConfig(powerflow=PowerFlowConfig(tol=1e-8, solver=:apslf, apslf=Sparlectra.ApslfConfig(order=40)), output=quiet)
 r_yel = run_sparlectra(net=scaled_ring7(lambda_yel), config=cfg_order40)
 st_yel = Sparlectra.rectangular_pf_status(r_yel.net)
 @printf("ring7 at λ = %.1f, APSLF with order 40:\n", lambda_yel)
@@ -219,7 +219,7 @@ println("  outcome:                                   ", r_yel.outcome)
 # important value with a second order.
 
 ## uses: build_ring7, quiet (warm-up cell)
-cfg_noradius = SparlectraConfig(powerflow=PowerFlowConfig(solver=:apslf, apslf=Sparlectra.ApslfConfig(convergence_radius=false)), output=quiet)
+cfg_noradius = SparlectraConfig(powerflow=PowerFlowConfig(tol=1e-8, solver=:apslf, apslf=Sparlectra.ApslfConfig(convergence_radius=false)), output=quiet)
 r_noradius = run_sparlectra(net=build_ring7("ring7 no radius"), config=cfg_noradius)
 println("ring7, APSLF status line without radius evaluation: ", Sparlectra.rectangular_pf_status(r_noradius.net).apslf_convergence_line)
 @assert !isfinite(Sparlectra.rectangular_pf_status(r_noradius.net).apslf_convergence_radius)   #src
@@ -283,7 +283,7 @@ end
 
 ## uses: cfg_nr, quiet, scaled_ring7 (warm-up cell)
 lambda_hard = 3.5
-cfg_hybrid = SparlectraConfig(powerflow=PowerFlowConfig(solver=:rectangular, apslf_start=Sparlectra.ApslfStartConfig(enabled=true)), output=quiet)
+cfg_hybrid = SparlectraConfig(powerflow=PowerFlowConfig(tol=1e-8, solver=:rectangular, apslf_start=Sparlectra.ApslfStartConfig(enabled=true)), output=quiet)
 r_flat = run_sparlectra(net=scaled_ring7(lambda_hard), config=cfg_nr)
 r_hyb = run_sparlectra(net=scaled_ring7(lambda_hard), config=cfg_hybrid)
 @printf("ring7 at λ = %.1f, rectangular Newton solver:\n", lambda_hard)
@@ -304,7 +304,7 @@ println("  from APSLF start:  ", r_hyb.outcome, ", Newton iterations: ", r_hyb.i
 
 ## uses: quiet (warm-up cell)
 case14 = joinpath(dirname(dirname(pathof(Sparlectra))), "data", "scf", "sp_case14.scf.json")
-cfg_hybrid = SparlectraConfig(powerflow=PowerFlowConfig(solver=:rectangular, apslf_start=Sparlectra.ApslfStartConfig(enabled=true)), output=quiet)
+cfg_hybrid = SparlectraConfig(powerflow=PowerFlowConfig(tol=1e-8, solver=:rectangular, apslf_start=Sparlectra.ApslfStartConfig(enabled=true)), output=quiet)
 r14 = run_sparlectra(net=importSCF(case14), config=cfg_hybrid)
 cr14 = latest_control_result(r14.net)
 println("sp_case14 with its tap controller, APSLF start for the rectangular solver:")

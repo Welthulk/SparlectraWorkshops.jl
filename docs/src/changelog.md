@@ -1,5 +1,13 @@
 # Changelog
 
+## Version 2.4.0 - 2026-12-29
+
+### Changed
+
+- The APSLF workshop sets the tolerance of its power flows itself, so its
+  numbers do not depend on the default of Sparlectra.
+- Needs Sparlectra 2.4 and SparlectraAdapters 2.4.
+
 ## Version 2.3.0 - 2026-12-28
 
 ### Added
